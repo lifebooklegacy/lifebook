@@ -152,7 +152,7 @@ export default function OrganizationDashboard({ user }: OrganizationDashboardPro
           { id: "analytics", label: "Analytics", icon: <BarChart3 className="w-4 h-4" /> },
           { id: "storage", label: "Storage", icon: <HardDrive className="w-4 h-4" /> },
           { id: "settings", label: "Branding & Settings", icon: <Settings className="w-4 h-4" /> },
-          { id: "billing", label: "Billing", icon: <CreditCard className="w-4 h-4" /> },
+          
           { id: "activity", label: "Activity Logs", icon: <Activity className="w-4 h-4" /> }
         ].map((t) => (
           <button

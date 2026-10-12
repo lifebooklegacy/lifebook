@@ -20,7 +20,7 @@ import GoogleFlowVideo from "./components/GoogleFlowVideo";
 import SubscriptionPlans from "./components/SubscriptionPlans";
 import FamilyDashboard from "./components/FamilyDashboard";
 import OrganizationDashboard from "./components/OrganizationDashboard";
-import BillingPage from "./components/BillingPage";
+// import BillingPage from "./components/BillingPage"; // removed billing UI
 import { StorageUsageMeter } from "./components/StorageUsageMeter";
 import AdPlacement from "./components/AdPlacement";
 
@@ -361,7 +361,7 @@ export default function App() {
         <aside 
           id="app-sidebar" 
           className={`w-64 border-r border-[#E5E5E1] bg-[#FCFBF7] p-4 space-y-6 flex-shrink-0 flex flex-col justify-between fixed lg:sticky top-20 bottom-0 z-30 transition-all duration-300 lg:h-[calc(100vh-5rem)] lg:overflow-y-auto ${
-            mobileMenuOpen ? "left-0" : "-left-64 lg:left-0"
+            mobileMenuOpen ? "left-0" : "-left-64"
           }`}
         >
           <div className="space-y-4 overflow-y-auto lg:min-h-0">
@@ -386,12 +386,12 @@ export default function App() {
                 { id: "messages", label: "Messages", icon: <Lock className="w-4 h-4" /> },
                 { id: "family", label: "Family", icon: <Users className="w-4 h-4" /> },
                 { id: "vault", label: "Vault", icon: <ShieldAlert className="w-4 h-4" /> },
-                { id: "stories", label: "Stories", icon: <BookOpen className="w-4 h-4" /> },
-                { id: "autobiography", label: "Autobiography", icon: <BookOpen className="w-4 h-4" /> },
+
+                { id: "autobiography", label: "MyBiography", icon: <BookOpen className="w-4 h-4" /> },
                 { id: "companion", label: "AI Companion", icon: <MessageSquare className="w-4 h-4" /> },
                 { id: "video", label: "Legacy Film", icon: <Video className="w-4 h-4" /> },
                 ...(MONETIZATION_ENABLED ? [{ id: "plans", label: "Storage Plans", icon: <HardDrive className="w-4 h-4 text-[#315C4A]" />, highlight: true }] : []),
-                ...(MONETIZATION_ENABLED ? [{ id: "billing", label: "Billing", icon: <CreditCard className="w-4 h-4" /> }] : [])
+
               ].map(item => (
                 <button
                   key={item.id}
@@ -485,12 +485,7 @@ export default function App() {
             />
           )}
 
-          {MONETIZATION_ENABLED && activeTab === "billing" && (
-            <BillingPage 
-              user={user}
-              onUpgradeClick={() => setActiveTab("plans")}
-            />
-          )}
+          /* Billing UI removed */
 
           {activeTab === "memories" && (
             <MemoryVault 
@@ -596,7 +591,7 @@ export default function App() {
             </button>
           ))}
           <button
-            onClick={() => setMobileMenuOpen(true)}
+            onClick={() => { console.log('More clicked, opening menu'); setMobileMenuOpen(true); }}
             aria-label="More sections"
             aria-expanded={mobileMenuOpen}
             className="flex flex-col items-center justify-center gap-0.5 py-2.5 px-2 text-[10px] font-medium text-[#454A46] transition-colors cursor-pointer"

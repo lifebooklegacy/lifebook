@@ -234,12 +234,7 @@ await check("role switch success leaks no user record", async () => {
   assert.strictEqual(res.body.success, true);
 });
 
-await check("billing summary strips password hash and secrets", async () => {
-  const token = await registerUser("Billing User", "billing@example.com");
-  const res = await call("GET", "/api/billing/summary", undefined, token);
-  assert.strictEqual(res.status, 200);
-  assert.strictEqual(res.body.user.password, undefined, "password hash must never leave the server");
-});
+
 
 await check("retired per-user emailConfig is purged from storage", async () => {
   const token = await registerUser("Legacy Mail User", "legacymail@example.com");

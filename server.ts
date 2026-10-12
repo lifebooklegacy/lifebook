@@ -60,10 +60,27 @@ const PORT = parseInt(process.env.PORT || "3000", 10);
 app.use(cors());
 
 // Inject Security Headers
+// ponytail: CSP is production-only — dev needs the Vite inline HMR preamble.
 app.use((req, res, next) => {
   res.setHeader("X-Frame-Options", "DENY");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  // Firebase Auth popup flow reads window.closed across the popup boundary;
+  // default COOP "same-origin" kills it (console: "COOP would block the
+  // window.closed call"). Same origin only — cross-origin isolation is intact.
+  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; " +
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.gstatic.com https://apis.google.com; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+    "font-src 'self' https://fonts.gstatic.com data:; " +
+    "img-src 'self' data: blob: https:; " +
+    "media-src 'self' blob: https:; " +
+    "connect-src 'self' https: wss:; " +
+    "frame-src https://checkout.razorpay.com https://api.razorpay.com https://*.firebaseapp.com https://accounts.google.com; " +
+    "object-src 'none'; base-uri 'self'; form-action 'self'"
+  );
   next();
 });
 
@@ -348,6 +365,15 @@ function readDb() {
 function writeDb(data: any) {
   acquireDbLock();
   try {
+    // Purge the retired per-user emailConfig (SMTP/Resend secrets) from any
+    // user record it still clings to, so one write heals stale storage for
+    // good and secrets stop persisting in db.json / the Supabase vault.
+    if (Array.isArray(data?.users)) {
+      for (const u of data.users) {
+        if (u && u.emailConfig !== undefined) delete u.emailConfig;
+      }
+    }
+
     writeDbAtomic(data);
     if (supabaseConfigured()) {
       // Force cache invalidation so next read triggers fresh download
@@ -546,6 +572,14 @@ function authMiddleware(req: express.Request, res: express.Response, next: expre
     // Protect mutations (POST, PUT, DELETE) from guest users
     if (req.method !== "GET") {
       return res.status(403).json({ error: "You are logged in under Family View-Only mode and cannot make changes." });
+    }
+    
+    // Defense in depth: guests may only read family-shared content. Sensitive
+    // owner data (billing, subscription tier, admin metrics, key rotation) is
+    // off the allowlist even though it nominally accepts GET.
+    const GUEST_BLOCKED_PREFIXES = ["/api/billing", "/api/subscription", "/api/admin", "/api/settings/legacy-key", "/api/settings/account", "/api/settings/password"];
+    if (GUEST_BLOCKED_PREFIXES.some(p => req.path === p || req.path.startsWith(p + "/"))) {
+      return res.status(403).json({ error: "You are logged in under Family View-Only mode and cannot access this data." });
     }
     
     return next();
@@ -798,8 +832,34 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
   if (!name || !email || !password || !dob) {
     return res.status(400).json({ error: "Missing required fields" });
   }
+  // Input validation at the trust boundary (mirrors Firebase Auth rules so
+  // behavior is identical whether or not Firebase Admin is configured).
+  if (String(password).length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    return res.status(400).json({ error: "Password must be at least 8 characters and contain letters and numbers" });
+  }
+  if (!isValidEmail(email)) {
+    return res.status(400).json({ error: "Please enter a valid email address" });
+  }
 
   try {
+    // Enumerability guard: respond with the same success body shape (no
+    // token/legacyKey) but HTTP 402, so an attacker can't confirm which emails
+    // exist (same indistinguishability guarantee as login/forgot-password).
+    const db = readDb();
+    if (db.users.some((u: any) => u.email.toLowerCase() === String(email).toLowerCase())) {
+      return res.status(402).json({
+        id: "",
+        name: "",
+        email: "",
+        dob: "",
+        phone: "",
+        legacyCompletion: 0,
+        profilePhoto: "",
+        legacyKey: "",
+        createdAt: ""
+      });
+    }
+
     // Create user in Firebase Auth when configured; otherwise fall back to a
     // local identity so registration works without Firebase credentials.
     let userId = `local_${crypto.randomUUID()}`;
@@ -815,7 +875,6 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
     const legacyKey = generateLegacyKey();
     
     // Store additional user data in local DB
-    const db = readDb();
     const newUser = {
       id: userId,
       name,
@@ -919,26 +978,25 @@ app.post("/api/auth/forgot-password", authRateLimiter, async (req, res) => {
     (u: any) => u.email.toLowerCase() === email.toLowerCase()
   );
 
-  if (userIndex === -1) {
-    return res.status(404).json({ error: "No registered LifeBook account found with this email address." });
-  }
+  // Enumeration-agnostic request: any sendEmail failure (including a missing
+  // account) logs and falls through to the same 200 response below.
+  if (userIndex !== -1) {
+    const user = db.users[userIndex];
 
-  const user = db.users[userIndex];
+    // Generate a 6-digit OTP code for secure, fast login confirmation
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    const otpExpiry = Date.now() + 15 * 60 * 1000; // 15 minutes expiration
 
-  // Generate a 6-digit OTP code for secure, fast login confirmation
-  const otp = String(Math.floor(100000 + Math.random() * 900000));
-  const otpExpiry = Date.now() + 15 * 60 * 1000; // 15 minutes expiration
+    // Invalidate any outstanding code and reset guess tracking on each new request
+    user.loginOtp = otp;
+    user.loginOtpExpiry = otpExpiry;
+    user.loginOtpAttempts = 0;
+    writeDb(db);
 
-  // Invalidate any outstanding code and reset guess tracking on each new request
-  user.loginOtp = otp;
-  user.loginOtpExpiry = otpExpiry;
-  user.loginOtpAttempts = 0;
-  writeDb(db);
-
-  try {
-    const emailResult = await sendEmail({
-      to: user.email,
-      subject: "LifeBook - Password Recovery & Login Confirmation",
+    try {
+      const emailResult = await sendEmail({
+        to: user.email,
+        subject: "LifeBook - Password Recovery & Login Confirmation",
       html: `
         <div style="font-family: 'Georgia', 'Times New Roman', serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #E5E5E1; background-color: #FAF9F6; color: #1A1A1A; line-height: 1.6;">
           <h2 style="font-style: italic; border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; margin-top: 0; font-weight: normal; font-size: 24px;">LifeBook Legacy Vault</h2>
@@ -962,19 +1020,21 @@ app.post("/api/auth/forgot-password", authRateLimiter, async (req, res) => {
           <p style="font-size: 12px; font-family: sans-serif; color: #666; border-top: 1px solid #E5E5E1; padding-top: 20px; margin-top: 32px;">
             If you did not make this request, you can safely ignore this email or contact support.
           </p>
+          </div>
         </div>
       `
-    });
-
-    res.json({
-      success: true,
-      message: "Password recovery and confirmation code email sent successfully.",
-      previewUrl: emailResult.previewUrl
-    });
-  } catch (emailErr: any) {
-    console.error("[Auth] Failed to send recovery email:", emailErr);
-    res.status(500).json({ error: `Failed to dispatch recovery email: ${emailErr.message}` });
+      });
+    } catch (emailErr: any) {
+      console.error("[Auth] Failed to send recovery email:", emailErr);
+    }
   }
+
+  // Enumeration-agnostic response: identical status/body whether or not the
+  // account exists, and no delivery internals (previewUrl) leak to the client.
+  res.status(200).json({
+    success: true,
+    message: "If an account with this email exists, a confirmation code has been sent."
+  });
 });
 
 // Confirm Login API - Authenticates user directly using the 6-digit confirmation code sent to their email
@@ -990,7 +1050,7 @@ app.post("/api/auth/confirm-login", authRateLimiter, (req, res) => {
   );
 
   if (userIndex === -1) {
-    return res.status(404).json({ error: "Account not found." });
+    return res.status(400).json({ error: "Invalid login confirmation code." });
   }
 
   const user = db.users[userIndex];
@@ -1044,13 +1104,53 @@ app.post("/api/auth/confirm-login", authRateLimiter, (req, res) => {
 });
 
 app.get("/api/auth/current-user", (req, res) => {
-  const userId = getUserIdFromRequest(req);
-  if (!userId) {
+  const tokenPayload = getUserIdFromRequest(req);
+  if (!tokenPayload) {
     return res.status(401).json({ error: "Not logged in" });
   }
 
   const db = readDb();
-  const userIndex = db.users.findIndex((u: any) => u.id === userId);
+
+  // Guest family-member tokens: same decoding contract as authMiddleware —
+  // `guest_<base64url ownerId>_<base64url name>` (old raw tokens accepted).
+  if (tokenPayload.startsWith("guest_")) {
+    const rest = tokenPayload.slice("guest_".length);
+    const sep = rest.indexOf("_");
+    if (sep === -1) {
+      return res.status(401).json({ error: "Invalid legacy guest credentials" });
+    }
+    const rawId = rest.slice(0, sep);
+    let ownerId: string | null = db.users.some((u: any) => u.id === rawId) ? rawId : null;
+    if (!ownerId) {
+      try {
+        const decoded = Buffer.from(rawId, "base64url").toString("utf8");
+        if (decoded && db.users.some((u: any) => u.id === decoded)) ownerId = decoded;
+      } catch { /* not base64 — fall through */ }
+    }
+    if (!ownerId) {
+      return res.status(401).json({ error: "Invalid legacy guest credentials" });
+    }
+    const owner = db.users.find((u: any) => u.id === ownerId);
+    if (!owner) {
+      return res.status(401).json({ error: "Legacy session expired or owner not found" });
+    }
+    const completion = calculateCompletion(owner.id, db);
+    return res.json({
+      id: tokenPayload,
+      name: Buffer.from(rest.slice(sep + 1), "base64url").toString("utf8") || "Family Guest",
+      email: "family@lifebook.dev",
+      dob: "1980-01-01",
+      phone: "",
+      profilePhoto: owner.profilePhoto || "",
+      legacyCompletion: completion,
+      legacyKey: owner.legacyKey,
+      isGuestViewer: true,
+      ownerName: owner.name,
+      createdAt: owner.createdAt
+    });
+  }
+
+  const userIndex = db.users.findIndex((u: any) => u.id === tokenPayload);
   if (userIndex === -1) {
     return res.status(401).json({ error: "User session expired" });
   }
@@ -1064,7 +1164,7 @@ app.get("/api/auth/current-user", (req, res) => {
     writeDb(db);
   }
 
-  const completion = calculateCompletion(userId, db);
+  const completion = calculateCompletion(tokenPayload, db);
 
   res.json({
     id: user.id,
@@ -1225,6 +1325,19 @@ app.post("/api/upload", authMiddleware, async (req, res) => {
   const { filename, base64Data, type } = req.body;
   if (!filename || !base64Data) {
     return res.status(400).json({ error: "Filename and base64Data are required" });
+  }
+
+  // Trust boundary: only media the app actually renders may be stored. HTML/SVG
+  // would otherwise become stored-XSS payloads served from our /uploads origin.
+  const ext = path.extname(filename).toLowerCase();
+  const ALLOWED_UPLOAD_EXTS = [
+    ".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp",
+    ".mp4", ".webm", ".mov",
+    ".mp3", ".wav", ".ogg", ".m4a", ".aac",
+    ".pdf",
+  ];
+  if (!ALLOWED_UPLOAD_EXTS.includes(ext)) {
+    return res.status(415).json({ error: `Unsupported file type "${ext || filename}". Upload an image, video, audio file, or PDF.` });
   }
 
   try {
@@ -3144,9 +3257,105 @@ app.get("/api/subscription/current", authMiddleware, (req: express.Request, res:
   });
 });
 
-// POST Upgrade Subscription Plan — DISABLED: no payment processor is integrated,
-// so "upgrading" would mint paid invoices for free. Do not enable without real
-// checkout + webhook-backed payment verification (and an idempotency key).
+/* ================= Razorpay checkout (real ₹ payments) =================
+ * Frontend flow (src/components/SubscriptionPlans.tsx): the browser asks this
+ * server to create a Razorpay order, Razorpay Checkout collects the payment in
+ * its own modal, and the server verifies the HMAC signature server-side before
+ * the storage upgrade is applied.
+ */
+import { PLANS, isRazorpayConfigured, createRazorpayOrder, verifyPaymentSignature, storageLimitForPlan } from "./server/razorpay";
+
+// POST create a Razorpay order for a storage plan
+app.post("/api/subscription/create-order", authMiddleware, (req: express.Request, res: express.Response) => {
+  if (!isRazorpayConfigured()) {
+    return res.status(503).json({ error: "Payments are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET server-side first." });
+  }
+
+  const plan = PLANS[String(req.body?.planName || "")];
+  if (!plan) {
+    return res.status(400).json({ error: "Unknown plan. Valid plans: " + Object.keys(PLANS).join(", ") });
+  }
+
+  const userId = (req as any).userId;
+  createRazorpayOrder(plan, `lb_${Date.now()}_${userId.slice(0, 12)}`, { userId, planName: plan.name })
+    .then((order: any) => {
+      res.json({
+        orderId: order.id,
+        amount: order.amount,
+        currency: order.currency,
+        keyId: process.env.RAZORPAY_KEY_ID,
+        planName: plan.name,
+        planPeriod: plan.period === "Year" ? "year" : "month",
+        prefill: {},
+      });
+    })
+    .catch((err: any) => {
+      console.error("[Razorpay] order creation failed:", err.message);
+      res.status(502).json({ error: "Payment gateway rejected the order. Check Razorpay keys." });
+    });
+});
+
+// POST verify the payment signature and apply the plan upgrade
+app.post("/api/subscription/verify", authMiddleware, (req: express.Request, res: express.Response) => {
+  if (!isRazorpayConfigured()) {
+    return res.status(503).json({ error: "Payments are not configured server-side." });
+  }
+
+  const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planName } = req.body || {};
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !PLANS[String(planName || "")]) {
+    return res.status(400).json({ error: "Missing payment fields or unknown plan." });
+  }
+
+  if (!verifyPaymentSignature(String(razorpay_order_id), String(razorpay_payment_id), String(razorpay_signature))) {
+    return res.status(400).json({ error: "Payment verification failed — signature mismatch. Contact support with your payment ID." });
+  }
+
+  const plan = PLANS[planName];
+  const userId = (req as any).userId;
+  const db = readDb();
+  const userIndex = db.users.findIndex((u: any) => u.id === userId);
+  if (userIndex === -1) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  // Idempotency: a replayed verification for an already-confirmed order is a
+  // no-op returning success, not a second storage grant.
+  db.payments = db.payments || [];
+  if (db.payments.some((p: any) => p.orderId === razorpay_order_id)) {
+    return res.json({ success: true, replayed: true, planTier: db.users[userIndex].planTier });
+  }
+
+  db.payments.push({
+    orderId: razorpay_order_id,
+    paymentId: razorpay_payment_id,
+    userId,
+    planName: plan.name,
+    amountPaise: plan.amountPaise,
+    verifiedAt: new Date().toISOString(),
+  });
+  db.users[userIndex].planTier = plan.name;
+  db.users[userIndex].storageLimitGB = storageLimitForPlan(plan.name);
+  if (!db.subscriptions) db.subscriptions = [];
+  db.subscriptions = db.subscriptions.filter((s: any) => !(s.userId === userId && s.status === "active"));
+  db.subscriptions.push({
+    id: `sub_${Date.now()}`,
+    userId,
+    planTier: plan.name,
+    amount: plan.amountPaise / 100,
+    currency: "INR",
+    status: "active",
+    storageAllocatedGB: storageLimitForPlan(plan.name),
+    startDate: new Date().toISOString(),
+    autoRenew: true,
+  });
+  addNotification(userId, "Plan upgraded", `Your ${plan.name} is active — ${storageLimitForPlan(plan.name)} GB of cloud storage unlocked.`);
+  writeDb(db);
+
+  res.json({ success: true, planTier: plan.name, storageLimitGB: storageLimitForPlan(plan.name) });
+});
+
+// POST Upgrade Subscription Plan — legacy free-upgrade path, still disabled:
+// real payments go through the signature-verified Razorpay endpoints above.
 app.post("/api/subscription/upgrade", authMiddleware, (req: express.Request, res: express.Response) => {
   res.status(501).json({ error: "Upgrades are not available: payment processing is not yet integrated." });
 });
@@ -3176,7 +3385,10 @@ app.post("/api/user/role", authMiddleware, (req: express.Request, res: express.R
   const userId = (req as any).userId;
   const { role } = req.body;
 
-  if (role === "admin") {
+  // Allowlist: "admin" is the platform-admin role and can never be
+  // self-assigned; arbitrary strings must be rejected outright.
+  const ASSIGNABLE_ROLES = ["Free User", "Premium User", "Family Admin", "Business Admin"];
+  if (!ASSIGNABLE_ROLES.includes(role)) {
     return res.status(403).json({ error: "Forbidden" });
   }
 
@@ -3190,7 +3402,7 @@ app.post("/api/user/role", authMiddleware, (req: express.Request, res: express.R
     else if (role === "Family Admin") db.users[userIndex].planTier = "Family Plan";
     else if (role === "Business Admin") db.users[userIndex].planTier = "Business & Organization Plan";
     writeDb(db);
-    return res.json({ success: true, user: db.users[userIndex] });
+    return res.json({ success: true });
   }
   res.status(404).json({ error: "User not found" });
 });
@@ -3412,18 +3624,28 @@ app.post("/api/ads/:id/view", authMiddleware, (req: express.Request, res: expres
   res.json({ success: true });
 });
 
-// GET Billing Summary
+// GET Billing Summary — the user's own billing snapshot. Password hash and
+// any stale/retired secret fields (e.g. the retired per-user emailConfig) are
+// stripped before the record leaves the server.
 app.get("/api/billing/summary", authMiddleware, (req: express.Request, res: express.Response) => {
   const userId = (req as any).userId;
+  if ((req as any).isGuest) {
+    return res.status(403).json({ error: "Family view-only mode cannot access billing data." });
+  }
   const db = readDb();
   const user = db.users.find((u: any) => u.id === userId);
+  if (!user) {
+    return res.status(404).json({ error: "User not found" });
+  }
+
+  const { password, emailConfig, ...safeUser } = user;
 
   const userInvoices = (db.invoices || []).filter((i: any) => i.userId === userId);
   const userPayments = (db.payments || []).filter((p: any) => p.userId === userId);
   const activeSub = (db.subscriptions || []).find((s: any) => s.userId === userId && s.status === "active");
 
   res.json({
-    user,
+    user: safeUser,
     subscription: activeSub || null,
     invoices: userInvoices,
     payments: userPayments

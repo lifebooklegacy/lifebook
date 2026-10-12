@@ -138,6 +138,12 @@ export default function SubscriptionPlans({
           ondismiss: () => setProcessing(false),
         },
       });
+      // User-facing failures inside the modal (card declined, network, etc.)
+      // also surface the gateway's own reason via the message.
+      rzp.on("payment.failed", (resp: any) => {
+        setProcessing(false);
+        alert(resp.error?.description || "Payment failed. Please try a different payment method.");
+      });
       rzp.open();
     } catch (err: any) {
       alert(err.message || "We couldn't start the checkout. Please try again.");
