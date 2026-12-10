@@ -517,7 +517,7 @@ if (getApps().length === 0) {
   const privateKey = process.env.FIREBASE_PRIVATE_KEY;
   if (projectId && clientEmail && privateKey) {
     try {
-      const normalizedKey = privateKey.replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
+      const normalizedKey = privateKey.trim().replace(/^["']|["']$/g, "").replace(/\\\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
       if (process.env.VITE_FIREBASE_PROJECT_ID && process.env.VITE_FIREBASE_PROJECT_ID !== projectId) {
         console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${projectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID}`);
       }

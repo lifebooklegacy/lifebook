@@ -45,6 +45,9 @@ if (getApps().length === 0) {
   if (projectId && clientEmail && privateKey) {
     try {
       const normalizedKey = privateKey
+        .trim()
+        .replace(/^["']|["']$/g, '')
+        .replace(/\\\\n/g, '\n')
         .replace(/\\n/g, '\n')
         .replace(/\r\n/g, '\n')
         .trim();
