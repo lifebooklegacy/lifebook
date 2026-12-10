@@ -1,7 +1,7 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
-import { createServer as createViteServer } from "vite";
+// vite is lazy-imported inside startServer() in dev so serverless bundles (Workers/Vercel) don't pull it in.
 import { GoogleGenAI, Type } from "@google/genai";
 import { createGroqClient } from "./server/groq-adapter";
 import dotenv from "dotenv";
@@ -26,7 +26,7 @@ if (fs.existsSync(path.join(process.cwd(), ".env.local"))) {
   }
 }
 
-const isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL;
+const isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL || typeof (globalThis as any).WebSocketPair !== "undefined";
 
 // Node exits the process on an unhandled rejection. This server does plenty of
 // best-effort background work (Supabase sync, email dispatch, scheduler), so a
@@ -5020,6 +5020,7 @@ async function startServer() {
   setInterval(checkAndDeliverScheduledMessages, 10000);
 
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: true },
       appType: "spa",
