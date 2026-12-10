@@ -19,6 +19,7 @@
     "backup:verify": "tsx scripts/verify-backup.ts"
   },
   "dependencies": {
+    "@cloudflare/containers": "^0.3.7",
     "@google/genai": "^2.27.0",
     "@tailwindcss/vite": "^4.1.14",
     "@vitejs/plugin-react": "^5.0.4",

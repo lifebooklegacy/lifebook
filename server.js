@@ -2,8 +2,99 @@
 import express from "express";
 import path from "path";
 import fs from "fs";
-import { createServer as createViteServer } from "vite";
 import { GoogleGenAI, Type } from "@google/genai";
+
+// server/groq-adapter.ts
+var GROQ_BASE_URL = process.env.GROQ_BASE_URL || "https://api.groq.com/openai/v1";
+function partsToGroqContent(parts) {
+  const hasImage = parts.some((p) => p?.inlineData);
+  if (!hasImage) {
+    return parts.map((p) => p?.text ?? "").join("");
+  }
+  return parts.map((p) => {
+    if (p?.inlineData) {
+      const { mimeType, data } = p.inlineData;
+      return { type: "image_url", image_url: { url: `data:${mimeType};base64,${data}` } };
+    }
+    if (p?.text !== void 0) {
+      return { type: "text", text: String(p.text) };
+    }
+    return null;
+  }).filter(Boolean);
+}
+function toGroqMessages(contents, config) {
+  const messages = [];
+  const systemParts = [];
+  if (config?.systemInstruction) systemParts.push(String(config.systemInstruction));
+  if (config?.responseMimeType === "application/json") {
+    systemParts.push(
+      config?.responseSchema ? `Respond ONLY with valid JSON matching this schema:
+${JSON.stringify(config.responseSchema)}` : "Respond ONLY with valid JSON."
+    );
+  }
+  if (systemParts.length) {
+    messages.push({ role: "system", content: systemParts.join("\n\n") });
+  }
+  const items = Array.isArray(contents) ? contents : typeof contents === "string" ? [{ role: "user", parts: [{ text: contents }] }] : [contents];
+  for (const item of items) {
+    if (typeof item === "string") {
+      messages.push({ role: "user", content: item });
+      continue;
+    }
+    const role = item?.role === "model" ? "assistant" : item?.role || "user";
+    const parts = item?.parts ?? (item?.text !== void 0 ? [{ text: item.text }] : []);
+    messages.push({ role, content: partsToGroqContent(parts) });
+  }
+  return messages;
+}
+function createGroqClient(apiKey) {
+  const models = {
+    async generateContent({ contents, config, model }) {
+      const body = {
+        model,
+        messages: toGroqMessages(contents, config),
+        temperature: config?.temperature ?? (config?.responseMimeType === "application/json" ? 0.4 : 0.7)
+      };
+      if (config?.maxOutputTokens) body.max_tokens = config.maxOutputTokens;
+      if (config?.responseMimeType === "application/json") {
+        body.response_format = { type: "json_object" };
+      }
+      const res = await fetch(`${GROQ_BASE_URL}/chat/completions`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(body)
+      });
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`Groq request failed: ${res.status} ${errText}`);
+      }
+      const data = await res.json();
+      const text = data?.choices?.[0]?.message?.content ?? "";
+      return { text };
+    }
+  };
+  return {
+    models,
+    chats: {
+      create({ model, config, history }) {
+        return {
+          async sendMessage({ message }) {
+            return models.generateContent({
+              model,
+              config,
+              contents: [...history || [], { role: "user", parts: [{ text: message }] }]
+            });
+          }
+        };
+      }
+    }
+  };
+}
+
+// server.ts
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
@@ -277,7 +368,8 @@ function validateGeneratedChapters(raw, plans) {
   const out = [];
   for (const item of arr) {
     if (!item || typeof item !== "object") return { ok: false, reason: "chapter entry is not an object" };
-    const plan = typeof item.index === "number" ? plans[item.index - 1] : void 0;
+    const idx = typeof item.index === "number" ? item.index : typeof item.index === "string" && /^\d+$/.test(item.index.trim()) ? Number(item.index) : NaN;
+    const plan = Number.isInteger(idx) ? plans[idx - 1] : void 0;
     if (!plan) return { ok: false, reason: `chapter index ${item.index} out of range` };
     const used = Array.isArray(item.usedMemoryIds) ? item.usedMemoryIds : [];
     const claimed = used.filter((id) => plan.memoryIds.includes(id));
@@ -415,7 +507,7 @@ if (fs.existsSync(path.join(process.cwd(), ".env.local"))) {
     console.warn("Failed to parse .env.local file:", e);
   }
 }
-var isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL;
+var isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL || typeof globalThis.WebSocketPair !== "undefined";
 process.on("unhandledRejection", (reason) => {
   console.error("[UnhandledRejection]", reason?.stack || reason);
 });
@@ -916,15 +1008,19 @@ function writeDb(data) {
 }
 readDb();
 var ai = null;
+var aiProvider = null;
 function getAiClient() {
-  if (!ai) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      console.warn("GEMINI_API_KEY is not defined. AI features will be unavailable.");
-      throw new Error("GEMINI_API_KEY environment variable is required for AI features. Please configure it in your Secrets settings.");
-    }
-    ai = new GoogleGenAI({
-      apiKey,
+  const groqKey = process.env.GROQ_API_KEY;
+  const geminiKey = process.env.GEMINI_API_KEY;
+  const targetProvider = groqKey ? "groq" : geminiKey ? "gemini" : null;
+  if (!targetProvider) {
+    console.warn("GROQ_API_KEY / GEMINI_API_KEY is not defined. AI features will be unavailable.");
+    throw new Error("GROQ_API_KEY or GEMINI_API_KEY environment variable is required for AI features. Please configure it in your Secrets settings.");
+  }
+  if (!ai || aiProvider !== targetProvider) {
+    aiProvider = targetProvider;
+    ai = targetProvider === "groq" ? createGroqClient(groqKey) : new GoogleGenAI({
+      apiKey: geminiKey,
       httpOptions: {
         headers: {
           "User-Agent": "aistudio-build"
@@ -934,21 +1030,33 @@ function getAiClient() {
   }
   return ai;
 }
+var WORKING_GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+var WORKING_GROQ_VISION_MODELS = ["openai/gpt-oss-120b"];
 var WORKING_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
+function hasInlineData(contents) {
+  const items = Array.isArray(contents) ? contents : [contents];
+  return items.some((c) => Array.isArray(c?.parts) && c.parts.some((p) => p?.inlineData));
+}
+function getAiModels(contents) {
+  if (process.env.GROQ_API_KEY) {
+    return hasInlineData(contents) ? WORKING_GROQ_VISION_MODELS : WORKING_GROQ_MODELS;
+  }
+  return WORKING_GEMINI_MODELS;
+}
 async function generateContentWithFallback(aiClient, params) {
   let lastError = null;
-  for (const model of WORKING_GEMINI_MODELS) {
+  for (const model of getAiModels(params?.contents)) {
     try {
       return await aiClient.models.generateContent({
         ...params,
         model
       });
     } catch (err) {
-      console.warn(`Gemini model ${model} generateContent failed: ${err.message}. Trying fallback...`);
+      console.warn(`AI model ${model} generateContent failed: ${err.message}. Trying fallback...`);
       lastError = err;
     }
   }
-  throw lastError || new Error("All Gemini models failed");
+  throw lastError || new Error("All AI models failed");
 }
 function legacyKeysInUse(db, excludeUserId) {
   return new Set(
@@ -1066,8 +1174,9 @@ function authMiddleware(req, res, next) {
     if (req.method !== "GET") {
       return res.status(403).json({ error: "You are logged in under Family View-Only mode and cannot make changes." });
     }
-    const GUEST_BLOCKED_PREFIXES = ["/api/billing", "/api/subscription", "/api/admin", "/api/settings/legacy-key", "/api/settings/account", "/api/settings/password"];
-    if (GUEST_BLOCKED_PREFIXES.some((p) => req.path === p || req.path.startsWith(p + "/"))) {
+    const GUEST_GET_ALLOW = ["/api/auth/current-user", "/api/dashboard/stats", "/api/memories", "/api/timeline", "/api/messages", "/api/family", "/api/documents", "/api/stories", "/api/autobiography", "/api/search", "/api/notifications"];
+    const guestAllowed = GUEST_GET_ALLOW.some((p) => req.path === p || req.path.startsWith(p + "/"));
+    if (!guestAllowed) {
       return res.status(403).json({ error: "You are logged in under Family View-Only mode and cannot access this data." });
     }
     return next();
@@ -2885,7 +2994,7 @@ Guidelines:
   try {
     const aiClient = getAiClient();
     const rawHistory = db.chatHistory[userId] || [];
-    const pastMessages = rawHistory.slice(0, -1);
+    const pastMessages = rawHistory.slice(-21, -1);
     const historyForSdk = [];
     for (const msg of pastMessages) {
       const role = msg.role === "user" ? "user" : "model";
@@ -2905,7 +3014,7 @@ Guidelines:
     }
     let aiResponseText = "";
     let chatSuccess = false;
-    for (const modelName of WORKING_GEMINI_MODELS) {
+    for (const modelName of getAiModels()) {
       try {
         const chat = aiClient.chats.create({
           model: modelName,
@@ -2921,11 +3030,11 @@ Guidelines:
           break;
         }
       } catch (modelErr) {
-        console.warn(`Gemini chat model ${modelName} error: ${modelErr.message}. Trying next model...`);
+        console.warn(`AI chat model ${modelName} error: ${modelErr.message}. Trying next model...`);
       }
     }
     if (!chatSuccess || !aiResponseText) {
-      throw new Error("Failed to generate response from Gemini API models");
+      throw new Error("Failed to generate response from AI models");
     }
     const modelMsgId = `chat_${Date.now()}_m`;
     const modelMessageObj = {
@@ -3934,7 +4043,7 @@ async function runGenerationForTests(auto, user, db, onlyIds) {
 }
 function isTransientAiError(err) {
   const msg = String(err?.message ?? "");
-  return msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("overloaded");
+  return msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") || msg.includes("rate_limit_exceeded") || msg.includes("502") || msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("overloaded") || msg.includes("timeout");
 }
 async function generateChapterWithRetry(aiClient, params, attempts = 3) {
   let lastErr;
@@ -4160,7 +4269,7 @@ app.post("/api/autobiography/generate", authMiddleware, async (req, res) => {
   try {
     getAiClient();
   } catch {
-    return res.status(503).json({ error: "AI writing is not configured on this server. Set GEMINI_API_KEY to enable it." });
+    return res.status(503).json({ error: "AI writing is not configured on this server. Set GROQ_API_KEY or GEMINI_API_KEY to enable it." });
   }
   res.status(202).json({ id: auto.id, status: "generating", progress: { total: 0, done: 0 } });
   runGeneration(auto, user, db).catch((err) => {
@@ -4259,7 +4368,7 @@ app.get("/api/autobiography/translate", authMiddleware, async (req, res) => {
   try {
     aiClientOverride ?? getAiClient();
   } catch {
-    return res.status(503).json({ error: "AI translation is not configured on this server. Set GEMINI_API_KEY to enable it." });
+    return res.status(503).json({ error: "AI translation is not configured on this server. Set GROQ_API_KEY or GEMINI_API_KEY to enable it." });
   }
   if (autoGenRateLimited(userId)) {
     return res.status(429).json({ error: "Please wait a moment before translating again." });
@@ -4372,9 +4481,13 @@ app.post("/api/autobiography/unpublish", authMiddleware, (req, res) => {
   writeDb(db);
   res.json(publicAuto(auto, db, false));
 });
+app.all("/api/*", (_req, res) => {
+  res.status(404).json({ error: "Not found" });
+});
 async function startServer() {
   setInterval(checkAndDeliverScheduledMessages, 1e4);
   if (process.env.NODE_ENV !== "production") {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true, allowedHosts: true },
       appType: "spa"
