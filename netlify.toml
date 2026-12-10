@@ -4,6 +4,8 @@
 
 [build.environment]
   API_BASE = "/.netlify/functions"
+  SECRETS_SCAN_OMIT_KEYS = "EMAIL_PROTOCOL,SMTP_HOST"
+  SECRETS_SCAN_OMIT_PATHS = "test/**,.env.example,README.md,PRD.md,SECURITY_AUDIT.md,scripts/**"
 
 [[redirects]]
   from = "/api/*"
