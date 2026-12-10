@@ -21,6 +21,9 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
 
   // Legacy Key sharing states
   const [legacyKey, setLegacyKey] = useState(user.legacyKey || "");
+  const [customKey, setCustomKey] = useState("");
+  const [savedKey, setSavedKey] = useState("");
+  const [savedCopied, setSavedCopied] = useState(false);
   const [copied, setCopied] = useState(false);
 
   // Profile forms
@@ -72,18 +75,47 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
     }
   };
 
+  const handleSaveCustomKey = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isGuest) return;
+    setError("");
+    setSuccess("");
+    setLoading(true);
+    try {
+      const result = await api.setLegacyKey(customKey.trim());
+      setLegacyKey(result.legacyKey);
+      setCustomKey("");
+      setSavedKey(result.legacyKey);
+      setSavedCopied(false);
+      onProfileUpdated({ ...user, legacyKey: result.legacyKey });
+      setSuccess("Your custom Legacy Key has been saved!");
+    } catch (err: any) {
+      setError(err.message || "We couldn't save that Legacy Key. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleCopyKey = () => {
     navigator.clipboard.writeText(legacyKey);
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
 
+  const handleCopySavedKey = () => {
+    navigator.clipboard.writeText(savedKey);
+    setSavedCopied(true);
+    setTimeout(() => setSavedCopied(false), 2500);
+  };
+
+  const needsCurrentPassword = user.hasPassword !== false;
+
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
     setSuccess("");
 
-    if (!currentPassword || !newPassword || !confirmNewPassword) {
+    if ((needsCurrentPassword && !currentPassword) || !newPassword || !confirmNewPassword) {
       setError("Please fill in all password fields.");
       return;
     }
@@ -96,7 +128,8 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
     setLoading(true);
     try {
       await api.changePassword({ currentPassword, newPassword });
-      setSuccess("Your password was updated securely!");
+      onProfileUpdated({ ...user, hasPassword: true });
+      setSuccess(needsCurrentPassword ? "Your password was updated securely!" : "Your LifeBook password has been set!");
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
@@ -204,7 +237,7 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
             <div className="flex items-center gap-4 p-4 bg-[#F1EFEC] border border-[#E5E5E1] rounded-[16px]">
               <div className="w-14 h-14 rounded-[16px] bg-white border border-[#E5E5E1] flex items-center justify-center text-[#1A1A1A] text-lg font-serif font-medium uppercase">
                 {profilePhoto ? (
-                  <img src={profilePhoto} alt={name} className="w-full h-full object-cover" />
+                  <img referrerPolicy="no-referrer" src={profilePhoto} alt={name} className="w-full h-full object-cover" />
                 ) : name[0]}
               </div>
 
@@ -322,7 +355,7 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
             <div className="p-4 bg-[#F1EFEC] border border-[#E5E5E1] rounded-[16px] flex flex-col items-center justify-center gap-3">
               <span className="text-[9px] uppercase tracking-wider font-semibold text-[#1E2521]/60">Your Sharing Key</span>
               <div className="text-xl font-mono font-bold tracking-widest text-[#1A1A1A] select-all">
-                {legacyKey || "LB-XXXXXX"}
+                {legacyKey || "LB-DDMMYYYY-XXXXXX"}
               </div>
               <div className="flex gap-2 w-full mt-2">
                 <button
@@ -345,6 +378,65 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
                 )}
               </div>
             </div>
+
+            {!isGuest && (
+              <form onSubmit={handleSaveCustomKey} className="space-y-2">
+                <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">
+                  Create Your Own Key
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={customKey}
+                    onChange={(e) => setCustomKey(e.target.value.toUpperCase())}
+                    placeholder="LB-YOURKEY123"
+                    maxLength={40}
+                    className="flex-1 px-3 py-2 bg-[#F1EFEC] border border-[#E5E5E1] rounded-[12px] text-xs font-mono tracking-wider text-[#1A1A1A] focus:outline-none focus:border-[#315C4A]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={loading || !customKey.trim()}
+                    className="px-4 py-2 bg-[#315C4A] hover:bg-[#27493A] text-white text-[10px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    Save
+                  </button>
+                </div>
+                <p className="text-[10px] text-[#8A8F8B]">
+                  Must start with LB- followed by 6–40 letters, digits or hyphens.
+                </p>
+              </form>
+            )}
+
+            {savedKey && (
+              <div className="p-4 bg-[#E8F0EB] border border-[#315C4A]/30 rounded-[16px] space-y-2">
+                <div className="flex items-center gap-1.5 text-[#315C4A]">
+                  <CheckCircle className="w-4 h-4" />
+                  <span className="text-xs font-semibold">Custom Legacy Key saved</span>
+                </div>
+                <p className="text-[11px] text-[#454A46]">
+                  Share this key with trusted family members now. The previous key no longer works.
+                </p>
+                <div className="text-base font-mono font-bold tracking-widest text-[#1A1A1A] select-all break-all">
+                  {savedKey}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleCopySavedKey}
+                    className="flex-1 py-2 bg-[#315C4A] hover:bg-[#27493A] text-white text-[10px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                  >
+                    {savedCopied ? "Copied Key!" : "Copy Key"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSavedKey("")}
+                    className="flex-1 py-2 border border-[#E5E5E1] hover:bg-white bg-[#F1EFEC] text-[#1A1A1A] text-[10px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer"
+                  >
+                    Done
+                  </button>
+                </div>
+              </div>
+            )}
             
             <p className="text-[10px] text-[#8A8F8B] italic">
               * Keep this key secure and distribute it only to trusted family members. Regenerating a key will immediately revoke access to any device currently logged in using the previous key.
@@ -355,24 +447,33 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
             <>
               {/* Password form */}
           <div className="p-6 bg-white border border-[#E5E5E1] rounded-[16px] space-y-6 shadow-sm">
-            <h3 className="font-serif italic text-lg text-[#1A1A1A]">Security Credentials</h3>
+            <div>
+              <h3 className="font-serif italic text-lg text-[#1A1A1A]">Security Credentials</h3>
+              {!needsCurrentPassword && (
+                <p className="text-[11px] text-[#454A46] mt-1">
+                  You signed in with Google. Set a LifeBook password below if you also want to sign in with email &amp; password.
+                </p>
+              )}
+            </div>
 
             <form onSubmit={handleUpdatePassword} className="space-y-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-semibold text-[#1E2521]/70 uppercase tracking-wider">Current Password</label>
-                <div className="relative">
-                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
-                    <Lock className="w-4 h-4" />
-                  </span>
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E5E5E1] rounded-[16px] text-[#1A1A1A] text-xs focus:outline-none focus:border-[#315C4A]"
-                  />
+              {needsCurrentPassword && (
+                <div className="space-y-1">
+                  <label className="text-[10px] font-semibold text-[#1E2521]/70 uppercase tracking-wider">Current Password</label>
+                  <div className="relative">
+                    <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
+                      <Lock className="w-4 h-4" />
+                    </span>
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="••••••••"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#E5E5E1] rounded-[16px] text-[#1A1A1A] text-xs focus:outline-none focus:border-[#315C4A]"
+                    />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-1">

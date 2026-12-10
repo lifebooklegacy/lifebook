@@ -54,6 +54,18 @@ export async function createRazorpayOrder(plan: LifeBookPlan, receipt: string, n
   return res.json();
 }
 
+// Fetches the order Razorpay actually holds, so a verification request can
+// be bound to the plan that was charged: the signature covers ids only.
+export async function fetchRazorpayOrder(orderId: string) {
+  const res = await fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(orderId)}`, {
+    headers: { Authorization: authHeader() },
+  });
+  if (!res.ok) {
+    throw new Error(`Razorpay order fetch failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
+  }
+  return res.json();
+}
+
 export function verifyPaymentSignature(orderId: string, paymentId: string, signature: string): boolean {
   const secret = process.env.RAZORPAY_KEY_SECRET || "";
   const expected = crypto.createHmac("sha256", secret).update(`${orderId}|${paymentId}`).digest("hex");

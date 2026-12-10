@@ -637,6 +637,16 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                 </div>
               )}
 
+              {/* Submit-time failure must be visible HERE: the page-level error
+                  banner renders behind this z-50 overlay, so without this the
+                  Schedule button looks dead when the API rejects the save. */}
+              {error && (
+                <div className="p-3 bg-[#F9EFEB] border border-[#E8CDC4] text-[#B4543E] rounded-[16px] text-xs flex items-center gap-2" role="alert">
+                  <AlertCircle className="w-4 h-4 text-[#B4543E] flex-shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
+
               <div className="pt-6 border-t border-[#E5E5E1] flex justify-end gap-3">
                 <button
                   type="button"

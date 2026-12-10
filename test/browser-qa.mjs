@@ -233,7 +233,7 @@ async function main() {
     const TABS = [
       ["Timeline", "timeline"], ["Memories", "memories"], ["Family", "family"],
       ["Vault", "vault"], ["Messages", "messages"],
-      ["AI Companion", "companion"], ["Legacy Film", "video"], ["MyBiography", "autobiography"], ["Settings", "settings"],
+      ["AI Companion", "companion"], ["MyBiography", "autobiography"], ["Settings", "settings"],
     ];
 
     // Per-tab content checks for the recent feature changes (evaluated after

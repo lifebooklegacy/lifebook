@@ -43,9 +43,7 @@ export default function BillingPage({ user, onUpgradeClick }: BillingPageProps) 
         await api.cancelSubscription();
         setAutoRenew(false);
       } else {
-        // Upgrade / Re-enable
-        await api.upgradeSubscription(user.planTier || "Individual Monthly", "UPI");
-        setAutoRenew(true);
+        onUpgradeClick();
       }
     } catch (err: any) {
       alert(err.message || "We couldn't update auto-renewal. Please try again.");
@@ -213,11 +211,32 @@ export default function BillingPage({ user, onUpgradeClick }: BillingPageProps) 
                   </div>
 
                   <button
-                    onClick={() => alert(`Downloading Official Tax Invoice ${inv.invoiceNumber}...`)}
-                    className="px-3 py-1.5 bg-[#F1EFEC] hover:bg-[#E5E5E1] border border-[#475569] text-[#1E2521] text-[10px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer flex items-center gap-1"
+                    onClick={() => {
+                      const content = [
+                        `LifeBook Official Tax Invoice`,
+                        `=============================`,
+                        `Invoice Number : ${inv.invoiceNumber}`,
+                        `Account Holder : ${inv.userName || user.name}`,
+                        `Plan           : ${inv.planName}`,
+                        `Date           : ${new Date(inv.date).toLocaleDateString()}`,
+                        `Payment Method : ${inv.paymentMethod}`,
+                        `Subtotal       : ₹${inv.amount}`,
+                        `Tax            : ₹${inv.taxAmount}`,
+                        `Total Paid     : ₹${inv.totalAmount}`,
+                        `Status         : ${inv.status.toUpperCase()}`,
+                      ].join("\n");
+                      const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement("a");
+                      a.href = url;
+                      a.download = `${inv.invoiceNumber || "lifebook-invoice"}.txt`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                    className="px-3 py-1.5 bg-[#F1EFEC] hover:bg-[#E5E5E1] border border-[#E5E5E1] text-[#1E2521] text-[10px] font-medium uppercase tracking-[0.12em] transition-colors cursor-pointer flex items-center gap-1"
                   >
                     <Download className="w-3.5 h-3.5 text-[#315C4A]" />
-                    <span>Download PDF</span>
+                    <span>Download Invoice</span>
                   </button>
                 </div>
               </div>

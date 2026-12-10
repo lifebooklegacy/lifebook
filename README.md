@@ -58,23 +58,43 @@ Firebase Hosting/Functions deployment config, duplicate frontend entry files.
 | Email | SMTP or Resend (server `.env` only) |
 
 ### Security model
+See `SECURITY_AUDIT.md` for the full prioritized audit and remediation status.
 - **Authentication:** custom bearer token signed with `SESSION_SECRET`; without it a
   per-boot random secret is used and all sessions reset on restart — always set
   `SESSION_SECRET` in production.
+- **Session revocation:** password change and `POST /api/auth/logout` stamp
+  `sessionsValidFrom`; tokens issued before that instant are rejected server-side.
+  Legacy Key rotation stamps `legacyKeyRotatedAt`, which revokes every previously
+  issued guest (Family View) session — rotation really does cut off ex-viewers.
 - **Authorization:** every `/api/*` resource endpoint filters by the authenticated
   `userId`; guest (Legacy Key) sessions are GET-only, enforced both in middleware and
-  on the client.
+  on the client. Family-workspace and organization endpoints are scoped to the
+  caller's own group/org (no shared fallback).
+- **CORS:** allowlist only — `APP_URL` (+ localhost in dev), extend with
+  `CORS_ORIGINS`. No wildcard.
 - **Admin:** `GET /api/admin/metrics`, `GET /api/admin/revenue`, and `POST /api/ads`
   require `role === "admin"` in the user record. The role cannot be self-assigned via
   `POST /api/user/role`; grant it directly in the database for trusted operators.
-- **Payments:** `POST /api/subscription/upgrade` is a hard 501 stub — no payment
-  processor is integrated, so the API cannot mint paid invoices. The UI is hidden while
-  `MONETIZATION_ENABLED=false` (`src/config.ts`). Enable both only after wiring real
-  checkout + webhook verification.
-- **OTP recovery:** 6-digit code, 15-minute validity, timing-safe comparison, and a
-  per-user 5-attempt lockout persisted in the database (survives restarts/instances).
-- **Rate limiting:** 15 auth requests/min/IP (in-memory). ponytail: per-instance only;
-  add a shared store (e.g. Upstash) before running many instances.
+- **Payments:** Razorpay Standard checkout — order creation and plan activation are
+  server-side, the browser callback is HMAC-verified and bound to the charged order's
+  plan, and `POST /api/subscription/webhook` (raw-body HMAC, `RAZORPAY_WEBHOOK_SECRET`)
+  covers payments whose browser never returns. `POST /api/subscription/upgrade` stays
+  a hard 501 stub.
+- **OTP recovery:** 6-digit code (CSPRNG), 15-minute validity, timing-safe comparison,
+  and a per-user 5-attempt lockout persisted in the database (survives
+  restarts/instances).
+- **Rate limiting:** 15 auth requests/min/IP, plus a per-user per-minute cap on
+  paid-per-call AI endpoints (story/video/describe-image) and the companion monthly
+  quota (in-memory). ponytail: per-instance only; add a shared store (e.g. Upstash)
+  before running many instances.
+- **Uploads:** extension allowlist + magic-byte signature check + 25MB decoded cap;
+  filenames are always server-generated.
+- **Vault at rest:** set `VAULT_ENC_KEYS` to AES-256-GCM-seal every row written to the
+  Supabase vault (tamper-detected, key-rotation via multiple keys). Local `db.json` is
+  a cache and stays plaintext; filesystem permissions cover that tier.
+- **Email:** capsule content/names/titles are HTML-escaped and subjects are
+  control-char-stripped before anything is sent; SMTP certificate validation is on by
+  default.
 
 ## Data storage details
 
@@ -112,7 +132,7 @@ Configure via `.env.local` (git-ignored) — see `.env.example` for every variab
 ## Testing & CI
 
 ```bash
-npm test           # typecheck + db-race + supabase-sync + server routes + design tokens + autobiography
+npm test           # typecheck + db-race + supabase-sync + server routes + security hardening + design tokens + autobiography
 npm run test:browser   # headless-Chrome QA across the desktop/tablet/mobile matrix (dev server on :3000)
 npm run audit:secrets  # crude committed-secret scanner (also runs in CI)
 npm run build      # production SPA build

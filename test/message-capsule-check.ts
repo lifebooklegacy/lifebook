@@ -135,6 +135,56 @@ await check("memory photo captions survive create → read", async () => {
   assert.strictEqual(mem.media[0].caption, "Diwali at grandma's, 1998");
 });
 
+// ---- Sender identity: a capsule must go out AS the logged-in author ----
+// From display name = author's name, Reply-To = author's login email.
+// (The From *address* stays the authenticated transport account — Gmail
+// rejects any other From — so identity travels via name + Reply-To.)
+await check("capsule sends with author's name as From and Reply-To to their login email", async () => {
+  process.env.SMTP_HOST = "smtp.example.test";
+  process.env.SMTP_PORT = "587";
+  process.env.SMTP_USER = "platform.sender@gmail.com";
+  process.env.SMTP_PASS = "example-app-password";
+
+  // Capture what would go on the wire: patch the shared nodemailer module so
+  // sendEmail's transporter.sendMail hands us the exact envelope/headers.
+  const nodemailerMod: any = await import("nodemailer");
+  const nm = nodemailerMod.default ?? nodemailerMod;
+  const origCreateTransport = nm.createTransport;
+  let captured: any = null;
+  nm.createTransport = () => ({
+    sendMail: async (opts: any) => {
+      captured = opts;
+      return { messageId: "qa-captured-message" };
+    },
+  });
+  try {
+    const res = await call("POST", `/api/messages/${msgId}/deliver`, undefined, token);
+    assert.strictEqual(res.status, 200, `expected 200, got ${res.status}: ${JSON.stringify(res.body)}`);
+  } finally {
+    nm.createTransport = origCreateTransport;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+  }
+
+  assert.ok(captured, "transport sendMail was never invoked");
+  assert.strictEqual(captured.to, "granddaughter@gmail.com");
+  assert.strictEqual(
+    captured.from,
+    "Capsule Tester <platform.sender@gmail.com>",
+    `From must show the author's name over the transport address, got: ${captured.from}`
+  );
+  assert.strictEqual(
+    captured.replyTo,
+    "capsule@example.com",
+    `Reply-To must be the author's login email, got: ${captured.replyTo}`
+  );
+  const list = await call("GET", "/api/messages", undefined, token);
+  const msg = (list.body as any[]).find((m: any) => m.id === msgId);
+  assert.strictEqual(msg.status, "delivered", `expected delivered, got ${msg.status}`);
+});
+
 server.close();
 
 console.log(`\nMESSAGE CAPSULE CHECK PASSED (${passed} checks)`);

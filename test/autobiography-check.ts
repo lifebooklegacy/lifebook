@@ -31,12 +31,14 @@ process.env.SESSION_SECRET = "test-secret-auto";
 // HARD RULE: tests must never call the real AI API (cost/quota abuse).
 // Pre-set an empty key so dotenv (which does not override existing vars)
 // cannot load the developer's real one; generation tests inject a fake client.
+process.env.GROQ_API_KEY = "";
 process.env.GEMINI_API_KEY = "";
 
 const serverModule = await import("../server");
 // dotenv inside server.ts runs with override:true and re-loads the developer's
 // real .env over the empty key set above — re-clear AFTER import so tests
 // never reach the real AI API.
+process.env.GROQ_API_KEY = "";
 process.env.GEMINI_API_KEY = "";
 const app: any = (serverModule as any).default;
 const resetAutoLimiter: () => void = (serverModule as any).resetAutoGenRateLimiterForTests;

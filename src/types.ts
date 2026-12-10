@@ -64,6 +64,7 @@ export interface User {
   phone?: string;
   legacyCompletion: number;
   profilePhoto?: string;
+  hasPassword?: boolean;
   createdAt: string;
   legacyKey?: string; // Generated legacy key for family access
   ownerName?: string; // If guest, the name of the legacy archive owner
@@ -139,6 +140,7 @@ export interface FamilyMember {
   permission?: PermissionType;
   role?: string;
   profilePhoto?: string;
+  hasPassword?: boolean;
   createdAt: string;
   joinedAt?: string;
   status?: 'active' | 'pending';

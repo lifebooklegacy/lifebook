@@ -36,12 +36,14 @@ let lastAdminCreate: any = null;
 let lastAdminPut: { id: string; password: string } | null = null;
 
 const ADMIN_CREATES: any[] = [];
+let providerDown = false; // simulates DNS/offline: fetch rejects instead of answering
 
 function mockId(email: string): string {
   return "00000000-0000-4000-8000-" + crypto.createHash("sha256").update(email).digest("hex").slice(0, 12);
 }
 
 (globalThis as any).fetch = async (input: any, init?: any): Promise<Response> => {
+  if (providerDown) throw new Error("fetch failed (ENOTFOUND mock.supabase.co)");
   const url = typeof input === "string" ? input : (input as Request).url;
   const method = (init?.method || "GET") as string;
   const u = new URL(url);
@@ -200,6 +202,33 @@ await check("password change verifies and updates the identity in GoTrue", async
   // New password is now the live password on the Supabase side.
   const relogin = await call("POST", "/api/auth/login", { email: "larry@example.com", password: "NewPass99" });
   assert.strictEqual(relogin.status, 200, JSON.stringify(relogin.body));
+});
+
+await check("provider outage degrades to 503 instead of crashing the server", async () => {
+  // Existing local account still signs in: the profile password verifies locally.
+  providerDown = true;
+  try {
+    const local = await call("POST", "/api/auth/login", { email: "larry@example.com", password: "NewPass99" });
+    assert.strictEqual(local.status, 200, JSON.stringify(local.body));
+
+    // Unknown email needs the provider; unreachable must be "try again", not a
+    // hang/crash and not "wrong password".
+    const unknown = await call("POST", "/api/auth/login", { email: "nobody@example.com", password: "Hunter22" });
+    assert.strictEqual(unknown.status, 503, JSON.stringify(unknown.body));
+
+    // Registration still creates a usable local identity during an outage.
+    const reg = await call("POST", "/api/auth/register", {
+      name: "Outage Olga", email: "olga@example.com", password: "OutagePass1", dob: "1990-01-01", phone: "",
+    });
+    assert.strictEqual(reg.status, 201, JSON.stringify(reg.body));
+    assert.ok(reg.body.id, "local session issued");
+
+    // Server is still alive and serving after those failures.
+    const after = await call("POST", "/api/auth/login", { email: "larry@example.com", password: "NewPass99" });
+    assert.strictEqual(after.status, 200, "server survived the outage");
+  } finally {
+    providerDown = false;
+  }
 });
 
 server.close();

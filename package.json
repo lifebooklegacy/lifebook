@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "tsx server.ts",
     "dev:frontend": "vite",
-    "build": "vite build",
+    "build": "npm run build:server && vite build",
+    "build:server": "esbuild server.ts --bundle --format=esm --platform=node --packages=external --outfile=server.js",
     "start": "NODE_ENV=production tsx server.ts",
     "clean": "node -e \"const fs = require('fs'); ['dist', 'db.json'].forEach(p => fs.rmSync(p, {recursive: true, force: true}))\"",
     "lint": "tsc --noEmit",

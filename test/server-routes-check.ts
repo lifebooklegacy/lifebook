@@ -354,6 +354,45 @@ await check("search requires ownership even with crafted queries", async () => {
   assert.strictEqual(res.body.memories.length, 0, "User B must not see User A's memories");
 });
 
+await check("google auth providers + fail-closed + demo OAuth password setup + profile legacyKey preservation", async () => {
+  const providers = await call("GET", "/api/auth/providers");
+  assert.strictEqual(providers.status, 200);
+  assert.strictEqual(providers.body.googleEnabled, false);
+  assert.strictEqual(providers.body.demoGoogleEnabled, false);
+
+  resetAuthRateLimiter();
+  const missingCred = await call("POST", "/api/auth/google", {});
+  assert.strictEqual(missingCred.status, 400);
+
+  const disabled = await call("POST", "/api/auth/google", { credential: "oauth@example.com|OAuth User" });
+  assert.strictEqual(disabled.status, 501);
+
+  process.env.DEMO_INSECURE_GOOGLE = "1";
+  try {
+    resetAuthRateLimiter();
+    const gLogin = await call("POST", "/api/auth/google", { credential: "oauth@example.com|OAuth User" });
+    assert.strictEqual(gLogin.status, 200, JSON.stringify(gLogin.body));
+    assert.strictEqual(gLogin.body.hasPassword, false);
+    assert.ok(gLogin.body.legacyKey, "Google user must receive a legacyKey");
+
+    const prof = await call("PUT", "/api/settings/profile", { name: "OAuth Updated" }, gLogin.body.id);
+    assert.strictEqual(prof.status, 200);
+    assert.strictEqual(prof.body.legacyKey, gLogin.body.legacyKey, "profile update must preserve legacyKey");
+    assert.strictEqual(prof.body.hasPassword, false);
+
+    // OAuth-only user can set an initial password without currentPassword
+    const setPw = await call("PUT", "/api/settings/password", { newPassword: "OauthPass1" }, gLogin.body.id);
+    assert.strictEqual(setPw.status, 200, JSON.stringify(setPw.body));
+
+    resetAuthRateLimiter();
+    const pwLogin = await call("POST", "/api/auth/login", { email: "oauth@example.com", password: "OauthPass1" });
+    assert.strictEqual(pwLogin.status, 200);
+    assert.strictEqual(pwLogin.body.hasPassword, true);
+  } finally {
+    delete process.env.DEMO_INSECURE_GOOGLE;
+  }
+});
+
 server.close();
 
 console.log(`\nSERVER ROUTES CHECK PASSED (${passed} checks)`);

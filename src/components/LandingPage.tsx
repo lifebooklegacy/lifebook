@@ -3,13 +3,8 @@ import { api } from "../api";
 import { User } from "../types";
 import { staggerChildren } from "../lib/motion";
 import { BookOpen, Shield, Heart, Lock, User as UserIcon, Mail, Phone, Calendar, ArrowRight, Loader, X } from "lucide-react";
-import { signInWithPopup, GoogleAuthProvider } from "firebase/auth";
+import { signInWithPopup, signInWithRedirect, getRedirectResult, GoogleAuthProvider } from "firebase/auth";
 import { auth } from "../firebase";
-
-const DEMO_ACCOUNTS = [
-  { email: "ananya.demo@lifebook.dev", name: "Ananya Sharma", label: "Ananya — rich personal data" },
-  { email: "marcus.demo@lifebook.dev", name: "Marcus Okafor", label: "Marcus — rich personal data" },
-];
 
 interface LandingPageProps {
   onLoginSuccess: (user: User) => void;
@@ -53,6 +48,58 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
   const [showGooglePicker, setShowGooglePicker] = useState(false);
   const [customGoogleEmail, setCustomGoogleEmail] = useState("");
   const [customGoogleName, setCustomGoogleName] = useState("");
+  const [authProviders, setAuthProviders] = useState<{ googleEnabled: boolean; demoGoogleEnabled: boolean } | null>(null);
+
+  // Discover server auth capabilities and complete any pending Firebase redirect sign-in.
+  useEffect(() => {
+    let active = true;
+    api.getAuthProviders().then((p) => {
+      if (active) setAuthProviders(p);
+    });
+
+    if (auth) {
+      getRedirectResult(auth)
+        .then(async (result) => {
+          if (!active || !result?.user) return;
+          if (!result.user.email) {
+            throw new Error("Could not retrieve email from Google Account.");
+          }
+          setLoading(true);
+          const idToken = await result.user.getIdToken();
+          const user = await api.loginWithGoogleCredential(idToken);
+          if (active) onLoginSuccess(user);
+        })
+        .catch((err: any) => {
+          if (!active) return;
+          if (err?.code === "auth/popup-closed-by-user" || err?.code === "auth/cancelled-popup-request") return;
+          setError(formatGoogleAuthError(err));
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const formatGoogleAuthError = (err: any): string => {
+    const code = err?.code || "";
+    if (code === "auth/popup-closed-by-user" || code === "auth/cancelled-popup-request") {
+      return "Google sign-in was cancelled. Click Sign in with Google whenever you're ready.";
+    }
+    if (code === "auth/unauthorized-domain") {
+      const host = typeof window !== "undefined" ? window.location.hostname : "this domain";
+      return `This domain (${host}) is not authorized for Google Sign-In in Firebase Console (Authentication → Settings → Authorized domains).`;
+    }
+    if (code === "auth/operation-not-allowed") {
+      return "Google Sign-In is not enabled in Firebase Authentication Console.";
+    }
+    if (code === "auth/network-request-failed") {
+      return "Could not reach Google Sign-In. Check your internet connection and try again.";
+    }
+    return err?.message || "We couldn't sign you in with Google. Please try again.";
+  };
 
   const handleGoogleLogin = async (selectedEmail: string, selectedName: string, _selectedId?: string) => {
     setError("");
@@ -68,40 +115,54 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
     }
   };
 
-  const handleDemoQuickFill = (demoEmail: string, demoPassword: string) => {
-    setIsLogin(true);
-    setIsFamilyMode(false);
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError("");
-  };
-
   const triggerGoogleAuth = async () => {
     setError("");
-    if (auth) {
+    if (loading) return;
+
+    const providers = authProviders ?? await api.getAuthProviders();
+    if (!authProviders) setAuthProviders(providers);
+
+    if (auth && providers.googleEnabled) {
+      setLoading(true);
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: "select_account" });
       try {
-        const provider = new GoogleAuthProvider();
-        provider.setCustomParameters({ prompt: "select_account" });
         const result = await signInWithPopup(auth, provider);
         const googleUser = result.user;
-        if (googleUser.email) {
-          // Real Google authentication: the ID token is verified server-side.
-          const idToken = await googleUser.getIdToken();
-          const user = await api.loginWithGoogleCredential(idToken);
-          onLoginSuccess(user);
-          return;
+        if (!googleUser.email) {
+          throw new Error("Could not retrieve email from Google Account.");
         }
-        throw new Error("Could not retrieve email from Google Account.");
+        // Real Google authentication: the ID token is verified server-side.
+        const idToken = await googleUser.getIdToken();
+        const user = await api.loginWithGoogleCredential(idToken);
+        onLoginSuccess(user);
       } catch (err: any) {
-        console.warn("Real Google Auth failed/unavailable, falling back to simulated sandbox picker:", err.message);
-        setError("Google sign-in isn't configured yet. Pick a demo account below to explore, or use email and password.");
-        setShowGooglePicker(true);
+        if (err?.code === "auth/popup-blocked" || err?.code === "auth/operation-not-supported-in-this-environment") {
+          try {
+            await signInWithRedirect(auth, provider);
+            return;
+          } catch (redirectErr: any) {
+            setError(formatGoogleAuthError(redirectErr));
+          }
+        } else {
+          setError(formatGoogleAuthError(err));
+        }
+      } finally {
+        setLoading(false);
       }
-    } else {
-      // No Firebase client config — offer the demo picker directly.
-      setError("Google sign-in isn't configured yet. Pick a demo account below to explore, or use email and password.");
-      setShowGooglePicker(true);
+      return;
     }
+
+    if (providers.demoGoogleEnabled) {
+      setShowGooglePicker(true);
+      return;
+    }
+
+    setError(
+      !auth
+        ? "Google Sign-In client config (VITE_FIREBASE_*) is missing. Use email & password instead."
+        : "Google Sign-In server verification (FIREBASE_*) is not configured yet. Use email & password instead."
+    );
   };
 
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
@@ -314,7 +375,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                     required
                     value={familyKey}
                     onChange={(e) => setFamilyKey(e.target.value)}
-                    placeholder="E.g., LB-A1B2C3"
+                    placeholder="E.g., LB-15081990-A1B2C3"
                     className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A] font-mono font-bold tracking-wider"
                   />
                 </div>
@@ -642,26 +703,6 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   )}
                 </button>
 
-                {isLogin && (
-                  <div className="rounded-[16px] border border-[#E2EBE4] bg-[#E2EBE4]/40 p-3 space-y-2">
-                    <p className="text-[9px] font-mono text-[#454A46] uppercase tracking-widest">Demo accounts — one click to explore</p>
-                    <div className="flex flex-col gap-1.5">
-                      {DEMO_ACCOUNTS.map((acc) => (
-                        <button
-                          key={acc.email}
-                          type="button"
-                          onClick={() => handleDemoQuickFill(acc.email, "demo1234")}
-                          className="flex items-center justify-between gap-2 px-3 py-2 bg-[#FCFBF7] hover:bg-[#E2EBE4]/60 border border-[#E5E5E1] hover:border-[#315C4A] rounded-[10px] text-left transition-all cursor-pointer"
-                        >
-                          <span className="text-xs font-semibold text-[#1E2521]">{acc.name}</span>
-                          <span className="text-[10px] text-[#8A8F8B] font-mono">{acc.email}</span>
-                        </button>
-                      ))}
-                    </div>
-                    <p className="text-[10px] text-[#8A8F8B]">Password for both: <span className="font-mono">demo1234</span></p>
-                  </div>
-                )}
-
                 <div className="relative flex py-2 items-center">
                   <div className="flex-grow border-t border-[#E5E5E1]"></div>
                   <span className="flex-shrink mx-4 text-[9px] text-[#8A8F8B] uppercase tracking-wider font-bold">Or continue with</span>
@@ -766,31 +807,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 </svg>
               </div>
               <h3 className="text-base font-semibold text-[#1E2521]">Sign in with Google</h3>
-              <p className="text-xs text-[#454A46]">Demo mode — pick an account to continue to LifeBook</p>
-            </div>
-
-            {/* Demo accounts — replace the earlier simulated contacts */}
-            <div className="space-y-2.5">
-              {[
-                { name: "Ananya Sharma", email: "ananya.demo@lifebook.dev", avatar: "AS" },
-                { name: "Marcus Okafor", email: "marcus.demo@lifebook.dev", avatar: "MO" },
-                { name: "Guest Reader", email: "guest.reader@lifebook.dev", avatar: "GR" }
-              ].map((acc, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => handleGoogleLogin(acc.email, acc.name)}
-                  className="w-full flex items-center gap-3 p-3 bg-[#F7F4ED] hover:bg-[#FCFBF7] border border-[#E5E5E1] hover:border-[#475569] text-left transition-all cursor-pointer"
-                >
-                  <div className="w-8 h-8 rounded-full bg-[#315C4A]/20 text-[#315C4A] font-bold text-xs flex items-center justify-center border border-[#315C4A]/30">
-                    {acc.avatar}
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold text-[#1E2521]">{acc.name}</p>
-                    <p className="text-[10px] text-[#8A8F8B] font-mono">{acc.email}</p>
-                  </div>
-                </button>
-              ))}
+              <p className="text-xs text-[#454A46]">Enter a Google account to continue to LifeBook</p>
             </div>
 
             <div className="relative flex py-1 items-center">

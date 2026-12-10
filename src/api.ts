@@ -32,6 +32,29 @@ export const api = {
     localStorage.removeItem("lifebook_userId");
   },
 
+  async logout(): Promise<void> {
+    const token = localStorage.getItem("lifebook_userId");
+    this.clearSession();
+    if (!token) return;
+    await fetch(`${API_BASE}/api/auth/logout`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      }
+    }).catch(() => {});
+  },
+
+  async getAuthProviders(): Promise<{ googleEnabled: boolean; demoGoogleEnabled: boolean }> {
+    try {
+      const res = await fetch(`${API_BASE}/api/auth/providers`);
+      if (!res.ok) return { googleEnabled: false, demoGoogleEnabled: false };
+      return res.json();
+    } catch {
+      return { googleEnabled: false, demoGoogleEnabled: false };
+    }
+  },
+
   isLoggedIn(): boolean {
     return !!localStorage.getItem("lifebook_userId");
   },
@@ -294,7 +317,12 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    if (!res.ok) throw new Error("Failed to schedule legacy message");
+    if (!res.ok) {
+      // Surface the server's specific reason (validation, auth, storage) —
+      // a generic message hides why the Schedule button "did nothing".
+      const err = await res.json().catch(() => ({} as any));
+      throw new Error(err.error || "Failed to schedule legacy message");
+    }
     return res.json();
   },
 
@@ -304,7 +332,10 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    if (!res.ok) throw new Error("Failed to update message");
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({} as any));
+      throw new Error(err.error || "Failed to update message");
+    }
     return res.json();
   },
 
@@ -530,6 +561,19 @@ export const api = {
     return res.json();
   },
 
+  async setLegacyKey(legacyKey: string): Promise<{ legacyKey: string }> {
+    const res = await fetch(`${API_BASE}/api/settings/legacy-key/custom`, {
+      method: "POST",
+      headers: getHeaders(),
+      body: JSON.stringify({ legacyKey })
+    });
+    if (!res.ok) {
+      const err = await res.json();
+      throw new Error(err.error || "Failed to save your legacy key");
+    }
+    return res.json();
+  },
+
   async changePassword(data: any): Promise<void> {
     const res = await fetch(`${API_BASE}/api/settings/password`, {
       method: "PUT",
@@ -551,30 +595,6 @@ export const api = {
     this.clearSession();
   },
 
-  // Google Flow AI Video Generator
-  async generateVideoScript(tonePreset?: string, customPrompt?: string): Promise<{
-    title: string;
-    musicTrack: string;
-    durationSeconds: number;
-    scenes: Array<{
-      title: string;
-      narration: string;
-      visualCue: string;
-      duration: number;
-      mediaUrl?: string;
-    }>;
-  }> {
-    const res = await fetch(`${API_BASE}/api/video/generate`, {
-      method: "POST",
-      headers: getHeaders(),
-      body: JSON.stringify({ tonePreset, customPrompt })
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Video script generation failed");
-    }
-    return res.json();
-  },
 
   // ==================== SAAS SUBSCRIPTION & MONETIZATION API CLIENT ====================
   async getCurrentSubscription(): Promise<{
@@ -720,11 +740,11 @@ export const api = {
   },
 
   async trackAdClick(adId: string): Promise<void> {
-    fetch(`${API_BASE}/api/ads/${adId}/click`, { method: "POST" }).catch(() => {});
+    fetch(`${API_BASE}/api/ads/${adId}/click`, { method: "POST", headers: getHeaders() }).catch(() => {});
   },
 
   async trackAdView(adId: string): Promise<void> {
-    fetch(`${API_BASE}/api/ads/${adId}/view`, { method: "POST" }).catch(() => {});
+    fetch(`${API_BASE}/api/ads/${adId}/view`, { method: "POST", headers: getHeaders() }).catch(() => {});
   },
 
   async getBillingSummary(): Promise<any> {

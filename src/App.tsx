@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from "react";
+import { signOut } from "firebase/auth";
+import { auth } from "./firebase";
 import { User, DashboardStats, Notification, UserRole } from "./types";
 import { api } from "./api";
 
@@ -14,20 +16,19 @@ import Autobiography from "./components/Autobiography";
 import LegacyCompanion from "./components/LegacyCompanion";
 import GlobalSearch from "./components/GlobalSearch";
 import SettingsPanel from "./components/SettingsPanel";
-import GoogleFlowVideo from "./components/GoogleFlowVideo";
 
 // SaaS Monetization Sub Components
 import SubscriptionPlans from "./components/SubscriptionPlans";
 import FamilyDashboard from "./components/FamilyDashboard";
 import OrganizationDashboard from "./components/OrganizationDashboard";
-// import BillingPage from "./components/BillingPage"; // removed billing UI
+import BillingPage from "./components/BillingPage";
 import { StorageUsageMeter } from "./components/StorageUsageMeter";
 import AdPlacement from "./components/AdPlacement";
 
 // Icons
 import {
   BookOpen, Heart, Calendar, Lock, Users, HardDrive, MessageSquare, 
-  Search, Settings, Bell, LogOut, ChevronRight, Menu, X, ShieldAlert, Sparkles, Video,
+  Search, Settings, Bell, LogOut, ChevronRight, Menu, X, ShieldAlert, Sparkles,
   CreditCard, Image
 } from "lucide-react";
 import { MONETIZATION_ENABLED } from "./config";
@@ -119,7 +120,10 @@ export default function App() {
   };
 
   const handleLogout = () => {
-    api.clearSession();
+    void api.logout();
+    if (auth) {
+      signOut(auth).catch(() => {});
+    }
     setUser(null);
     setGuestMode(false);
     setStats(null);
@@ -389,7 +393,6 @@ export default function App() {
 
                 { id: "autobiography", label: "MyBiography", icon: <BookOpen className="w-4 h-4" /> },
                 { id: "companion", label: "AI Companion", icon: <MessageSquare className="w-4 h-4" /> },
-                { id: "video", label: "Legacy Film", icon: <Video className="w-4 h-4" /> },
                 ...(MONETIZATION_ENABLED ? [{ id: "plans", label: "Storage Plans", icon: <HardDrive className="w-4 h-4 text-[#315C4A]" />, highlight: true }] : []),
 
               ].map(item => (
@@ -485,7 +488,12 @@ export default function App() {
             />
           )}
 
-          /* Billing UI removed */
+          {MONETIZATION_ENABLED && activeTab === "billing" && (
+            <BillingPage
+              user={user}
+              onUpgradeClick={() => setActiveTab("plans")}
+            />
+          )}
 
           {activeTab === "memories" && (
             <MemoryVault 
@@ -541,12 +549,6 @@ export default function App() {
           {activeTab === "companion" && (
             <LegacyCompanion 
               onMemoryAdded={refreshStatsAndNotifications} 
-              guestMode={guestMode}
-            />
-          )}
-
-          {activeTab === "video" && (
-            <GoogleFlowVideo 
               guestMode={guestMode}
             />
           )}

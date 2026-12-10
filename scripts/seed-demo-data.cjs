@@ -11,6 +11,13 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 
+// Demo accounts ship a publicly known password — never create them in a
+// production deployment (they would be a standing backdoor).
+if (process.env.NODE_ENV === "production") {
+  console.error("Refusing to seed demo accounts (known password) with NODE_ENV=production.");
+  process.exit(1);
+}
+
 const DB_PATH = path.join(process.cwd(), "db.json");
 
 function hashPassword(password) {

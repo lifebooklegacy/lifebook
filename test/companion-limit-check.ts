@@ -21,12 +21,14 @@ process.chdir(tmpDir);
 process.env.LIFEBOOK_DB_PATH = path.join(tmpDir, "db.json");
 process.env.LIFEBOOK_SKIP_AUTOSTART = "1"; // don't start Vite/listener on import
 process.env.SESSION_SECRET = "test-secret-for-limit-check";
+process.env.GROQ_API_KEY = "";
 process.env.GEMINI_API_KEY = ""; // exercise the degraded path — no AI needed
 // dotenv inside server.ts runs with override:true and re-loads the developer's
 // real .env — re-clear AFTER import so tests never reach the real AI API.
 process.env.COMPANION_MONTHLY_LIMIT = "2";
 
 const serverModule = await import("../server");
+process.env.GROQ_API_KEY = "";
 process.env.GEMINI_API_KEY = "";
 process.env.COMPANION_MONTHLY_LIMIT = "2";
 const app: any = (serverModule as any).default;
