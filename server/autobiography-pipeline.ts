@@ -346,7 +346,12 @@ export function validateGeneratedChapters(
   const out: ValidatedChapter[] = [];
   for (const item of arr) {
     if (!item || typeof item !== "object") return { ok: false, reason: "chapter entry is not an object" };
-    const plan = typeof item.index === "number" ? plans[item.index - 1] : undefined;
+    const idx = typeof item.index === "number"
+      ? item.index
+      : typeof item.index === "string" && /^\d+$/.test(item.index.trim())
+        ? Number(item.index)
+        : NaN;
+    const plan = Number.isInteger(idx) ? plans[idx - 1] : undefined;
     if (!plan) return { ok: false, reason: `chapter index ${item.index} out of range` };
 
     const used = Array.isArray(item.usedMemoryIds) ? item.usedMemoryIds : [];

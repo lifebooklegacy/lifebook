@@ -65,6 +65,7 @@ export function createGroqClient(apiKey: string) {
       const body: any = {
         model,
         messages: toGroqMessages(contents, config),
+        temperature: config?.temperature ?? (config?.responseMimeType === "application/json" ? 0.4 : 0.7),
       };
       if (config?.maxOutputTokens) body.max_tokens = config.maxOutputTokens;
       if (config?.responseMimeType === "application/json") {

@@ -700,8 +700,8 @@ function getAiClient(): any {
   return ai;
 }
 
-const WORKING_GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
-const WORKING_GROQ_VISION_MODELS = ["meta-llama/llama-4-scout-17b-16e-instruct"];
+const WORKING_GROQ_MODELS = ["openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b"];
+const WORKING_GROQ_VISION_MODELS = ["openai/gpt-oss-120b"];
 const WORKING_GEMINI_MODELS = ["gemini-3.6-flash", "gemini-flash-latest"];
 
 function hasInlineData(contents: any): boolean {
@@ -3190,7 +3190,7 @@ Guidelines:
     
     // Map history to Google Gen AI Content structure, enforcing alternating roles and valid formatting
     const rawHistory = db.chatHistory[userId] || [];
-    const pastMessages = rawHistory.slice(0, -1); // Exclude the current message we just pushed
+    const pastMessages = rawHistory.slice(-21, -1); // Keep recent 20 turns, excluding current message
     
     const historyForSdk: { role: string; parts: { text: string }[] }[] = [];
     for (const msg of pastMessages) {
@@ -3231,12 +3231,12 @@ Guidelines:
           break;
         }
       } catch (modelErr: any) {
-        console.warn(`Gemini chat model ${modelName} error: ${modelErr.message}. Trying next model...`);
+        console.warn(`AI chat model ${modelName} error: ${modelErr.message}. Trying next model...`);
       }
     }
 
     if (!chatSuccess || !aiResponseText) {
-      throw new Error("Failed to generate response from Gemini API models");
+      throw new Error("Failed to generate response from AI models");
     }
 
     const modelMsgId = `chat_${Date.now()}_m`;
@@ -4509,7 +4509,9 @@ export async function runGenerationForTests(auto: any, user: any, db: any, onlyI
 function isTransientAiError(err: any): boolean {
   const msg = String(err?.message ?? "");
   return msg.includes("429") || msg.includes("RESOURCE_EXHAUSTED") ||
-    msg.includes("503") || msg.includes("UNAVAILABLE") || msg.includes("overloaded");
+    msg.includes("rate_limit_exceeded") || msg.includes("502") ||
+    msg.includes("503") || msg.includes("UNAVAILABLE") ||
+    msg.includes("overloaded") || msg.includes("timeout");
 }
 
 /**
