@@ -404,68 +404,87 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
         </div>
       )}
 
-      {/* Recipient Inbox Simulator */}
+      {/* Delivered Time Capsules Inbox */}
       <div className="pt-10 border-t border-[#E5E5E1] mt-10">
-        <div className="bg-[#315C4A] text-white p-6 rounded-[16px] space-y-4">
-          <div className="flex justify-between items-center flex-wrap gap-2">
+        <div className="bg-white border border-[#E5E5E1] text-[#1E2521] p-6 rounded-2xl shadow-sm space-y-5">
+          <div className="flex justify-between items-center flex-wrap gap-3">
             <div>
-              <span className="bg-[#C9A66B] text-[#1A1A1A] text-[10px] font-medium uppercase px-2 py-0.5 tracking-wider font-mono">Sandbox Simulator</span>
-              <h3 className="text-xl font-serif italic mt-1">📬 Secure Recipient Inbox Simulator</h3>
-              <p className="text-white/70 text-xs">Simulates the email account of your loved ones to inspect and read delivered time capsules in real time.</p>
+              <span className="inline-block bg-[#EBF2EE] text-[#3D6B59] text-xs font-medium px-2.5 py-0.5 rounded-full">
+                Inbox preview
+              </span>
+              <h3 className="text-xl font-serif font-semibold text-[#1E2521] mt-2">
+                Delivered time capsules
+              </h3>
+              <p className="text-[#454A46] text-sm mt-1">
+                Inspect and read delivered time capsules as your loved ones receive them.
+              </p>
             </div>
             <button
               onClick={() => {
                 fetchMessages();
               }}
-              className="px-3 py-1.5 bg-white text-[#1A1A1A] text-[10px] font-medium uppercase tracking-[0.12em] hover:bg-[#F1EFEC] transition-all rounded-[16px] cursor-pointer"
+              className="px-3.5 py-2 bg-[#EBF2EE] text-[#3D6B59] text-xs font-medium hover:bg-[#DCE8E1] transition-colors rounded-xl cursor-pointer"
             >
-              Check Mailbox Sync
+              Refresh inbox
             </button>
           </div>
 
           {messages.filter(m => m.status === "delivered").length === 0 ? (
-            <div className="border border-white/20 p-8 text-center bg-white/[0.03]">
-              <Mail className="w-8 h-8 text-white/40 mx-auto mb-2 animate-bounce" />
-              <p className="text-xs text-white/60 font-semibold">No delivered capsule messages have reached recipient mailboxes yet.</p>
-              <p className="text-[10px] text-white/40 mt-1">Hint: Change a trigger event to a specific date/time, wait 10 seconds for the backend scheduler, or click "Deliver Instantly (Test Run)".</p>
+            <div className="border border-dashed border-[#E5E5E1] rounded-xl p-8 text-center bg-[#FCFBF7]">
+              <Mail className="w-8 h-8 text-[#7E9B89] mx-auto mb-2" />
+              <p className="text-sm text-[#454A46] font-medium">
+                No delivered capsule messages have reached recipient mailboxes yet.
+              </p>
+              <p className="text-xs text-[#8A8F8B] mt-1">
+                Set a trigger event to a specific date and time or run a test delivery to preview one here.
+              </p>
             </div>
           ) : (
             <div className="space-y-3">
-              <span className="text-[10px] uppercase tracking-widest font-bold text-[#C9A66B] block font-mono">Delivered Capsules Inbox ({messages.filter(m => m.status === "delivered").length})</span>
+              <span className="text-xs font-medium text-[#3D6B59] block">
+                Delivered capsules ({messages.filter(m => m.status === "delivered").length})
+              </span>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {messages.filter(m => m.status === "delivered").map(msg => (
-                  <div key={msg.id} className="bg-white text-[#1A1A1A] p-5 border-l-4 border-[#C9A66B] rounded-[16px] shadow-md flex flex-col justify-between">
+                  <div
+                    key={msg.id}
+                    className="bg-[#FCFBF7] text-[#1E2521] p-5 border border-[#E5E5E1] border-l-4 border-l-[#3D6B59] rounded-xl shadow-sm flex flex-col justify-between"
+                  >
                     <div>
-                      <div className="flex justify-between items-center text-[10px] text-[#454A46] font-mono font-bold mb-2">
-                        <span>TO: {msg.recipientName} ({msg.recipientEmail})</span>
-                        <span className="bg-[#E2EBE4] text-[#3D5F4C] px-1.5 py-0.5 text-[8px] tracking-wider uppercase font-mono">✓ RECEIVED</span>
+                      <div className="flex justify-between items-center gap-2 text-xs text-[#454A46] mb-2">
+                        <span className="truncate">To: {msg.recipientName} ({msg.recipientEmail})</span>
+                        <span className="bg-[#EBF2EE] text-[#3D6B59] px-2 py-0.5 rounded-full text-xs font-medium flex-shrink-0">
+                          Received
+                        </span>
                       </div>
-                      <h4 className="font-serif italic text-base font-semibold text-[#1A1A1A] border-b border-[#E5E5E1] pb-2">{msg.title}</h4>
-                      <p className="text-xs text-[#454A46] mt-3 italic font-serif bg-[#F1EFEC] p-3 border border-[#E5E5E1] whitespace-pre-wrap leading-relaxed">
+                      <h4 className="font-serif text-base font-semibold text-[#1E2521] border-b border-[#E5E5E1] pb-2">
+                        {msg.title}
+                      </h4>
+                      <p className="text-sm text-[#454A46] mt-3 font-sans bg-white p-3.5 rounded-xl border border-[#E5E5E1] whitespace-pre-wrap leading-relaxed">
                         &ldquo;{msg.content}&rdquo;
                       </p>
                     </div>
 
                     {msg.mediaUrl && (
-                      <div className="mt-3 p-2 bg-[#F7F0E0] border border-[#E5D5B3] flex items-center justify-between">
-                        <span className="text-[10px] text-[#8A6B3B] font-bold flex items-center gap-1.5 truncate max-w-[70%]">
-                          {msg.type === "voice" ? <Mic className="w-3.5 h-3.5" /> : <Video className="w-3.5 h-3.5" />}
-                          <span className="truncate">{msg.mediaName || "Media Capsule Attachment"}</span>
+                      <div className="mt-3 p-2.5 bg-[#EBF2EE]/60 border border-[#D4E2DA] rounded-xl flex items-center justify-between gap-2">
+                        <span className="text-xs text-[#3D6B59] font-medium flex items-center gap-1.5 truncate max-w-[70%]">
+                          {msg.type === "voice" ? <Mic className="w-3.5 h-3.5 flex-shrink-0" /> : <Video className="w-3.5 h-3.5 flex-shrink-0" />}
+                          <span className="truncate">{msg.mediaName || "Media capsule attachment"}</span>
                         </span>
                         <a
                           href={msg.mediaUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-[9px] uppercase tracking-wider font-bold bg-[#315C4A] text-white px-2 py-1 hover:opacity-85 rounded-[16px] flex-shrink-0"
+                          className="text-xs font-medium bg-[#3D6B59] text-white px-3 py-1.5 hover:bg-[#315C4A] transition-colors rounded-lg flex-shrink-0"
                         >
-                          Open Attachment
+                          Open attachment
                         </a>
                       </div>
                     )}
 
-                    <div className="mt-4 pt-3 border-t border-[#E5E5E1] flex justify-between items-center text-[9px] text-[#8A8F8B] font-mono">
-                      <span>Delivered securely: {msg.deliveredAt ? new Date(msg.deliveredAt).toLocaleString() : new Date().toLocaleString()}</span>
-                      <span className="font-bold underline text-[#1A1A1A]">Legacy Secure</span>
+                    <div className="mt-4 pt-3 border-t border-[#E5E5E1] flex justify-between items-center text-xs text-[#8A8F8B]">
+                      <span>Delivered {msg.deliveredAt ? new Date(msg.deliveredAt).toLocaleString() : new Date().toLocaleString()}</span>
+                      <span className="font-medium text-[#3D6B59]">Private &amp; verified</span>
                     </div>
                   </div>
                 ))}

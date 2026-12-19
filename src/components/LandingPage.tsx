@@ -256,77 +256,77 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
   return (
     <div id="landing-container" className="min-h-screen bg-[#F7F4ED] text-[#1E2521] flex flex-col md:flex-row font-sans">
       {/* Visual / Introduction Side */}
-      <div id="landing-intro" className="flex-1 min-w-0 p-8 md:p-16 flex flex-col justify-between bg-[#FCFBF7] border-r border-[#E5E5E1]">
+      <div id="landing-intro" className="flex-1 min-w-0 p-8 md:p-14 lg:p-16 flex flex-col justify-between bg-gradient-to-br from-[#1C3326] via-[#172B20] to-[#112018] text-white">
         <div id="landing-brand-logo" className="flex items-center gap-3 animate-fade-in">
-          <div className="w-12 h-12 rounded-full overflow-hidden border border-[#315C4A]/50 bg-white flex items-center justify-center flex-shrink-0 shadow-lg">
-            <img src="/logo.png" alt="LifeBook Logo" className="w-full h-full object-cover" />
+          <div className="w-11 h-11 rounded-full overflow-hidden bg-white p-0.5 flex items-center justify-center flex-shrink-0 shadow-md">
+            <img src="/logo.png" alt="LifeBook Logo" className="w-full h-full object-cover rounded-full" />
           </div>
           <div className="flex flex-col">
-            <span className="text-3xl font-serif italic tracking-tight text-[#1E2521]">LifeBook</span>
-            <span className="text-[10px] font-mono uppercase tracking-[0.15em] text-[#315C4A] font-bold">Your Life. Your Legacy. Forever.</span>
+            <span className="text-2xl font-serif font-semibold tracking-tight text-white">LifeBook</span>
+            <span className="text-xs text-white/65">Your life. Your legacy. Forever.</span>
           </div>
         </div>
 
-        <div id="intro-hero" className="my-auto py-12 max-w-lg animate-rise-in">
-          <p className="text-xs uppercase tracking-[0.2em] text-[#7E9B89] font-medium mb-5">A quiet home for a life's story</p>
-          <h1 className="text-4xl md:text-6xl font-serif text-[#1E2521] mb-6 leading-[1.08]">
-            Preserve what matters.
+        <div id="intro-hero" className="my-auto py-10 max-w-lg animate-rise-in">
+          <h1 className="text-4xl lg:text-[2.75rem] font-serif font-medium text-white mb-4 leading-[1.15] tracking-tight">
+            Preserve your life story.
             <br />
-            <span className="italic text-[#315C4A]">Forever.</span>
+            Secure your legacy.
           </h1>
-          <p className="text-[#454A46] text-base mb-10 leading-relaxed">
-            LifeBook keeps your memories, milestones, letters, and important documents in one calm, private place — so the people you love can hear your story in your own words, long after today.
+          <p className="text-white/75 text-sm mb-8 leading-relaxed">
+            A calm, private space to capture personal memories, shape your life timeline, schedule milestone messages for loved ones, and safeguard important documents.
           </p>
 
-          <div id="intro-features" ref={introFeaturesRef} className="space-y-4">
-            <div className="flex items-start gap-4 p-4 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[16px] transition-all hover:border-[#B8C9BD] hover:shadow-sm">
-              <div className="p-2 bg-[#E2EBE4] text-[#315C4A] rounded-[10px] flex-shrink-0">
+          <div id="intro-features" ref={introFeaturesRef} className="space-y-3">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                 <Heart className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-serif text-base text-[#1E2521]">A vault for every memory</h4>
-                <p className="text-[#8A8F8B] text-sm mt-0.5">Photos, videos, and voice recordings — kept warm, kept safe.</p>
+                <h4 className="font-sans text-sm font-medium text-white">Empathetic Memory Vault</h4>
+                <p className="text-white/65 text-xs mt-0.5 leading-relaxed">Log photos, videos, and oral stories with an interactive companion.</p>
               </div>
             </div>
-            <div className="flex items-start gap-4 p-4 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[16px] transition-all hover:border-[#B8C9BD] hover:shadow-sm">
-              <div className="p-2 bg-[#E2EBE4] text-[#315C4A] rounded-[10px] flex-shrink-0">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                 <BookOpen className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-serif text-base text-[#1E2521]">Your biography, written with you</h4>
-                <p className="text-[#8A8F8B] text-sm mt-0.5">A gentle AI turns your timeline into an elegant book your family will keep.</p>
+                <h4 className="font-sans text-sm font-medium text-white">Biography Generator</h4>
+                <p className="text-white/65 text-xs mt-0.5 leading-relaxed">Turn timeline details into an elegant, printable narrative book.</p>
               </div>
             </div>
-            <div className="flex items-start gap-4 p-4 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[16px] transition-all hover:border-[#B8C9BD] hover:shadow-sm">
-              <div className="p-2 bg-[#C9A66B]/15 text-[#8A6B3B] rounded-[10px] flex-shrink-0">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
                 <Shield className="w-4 h-4" />
               </div>
               <div>
-                <h4 className="font-serif text-base text-[#1E2521]">Private by design</h4>
-                <p className="text-[#8A8F8B] text-sm mt-0.5">Wills, letters, and records stay sealed — shared only when you decide.</p>
+                <h4 className="font-sans text-sm font-medium text-white">Private Legacy Capsule</h4>
+                <p className="text-white/65 text-xs mt-0.5 leading-relaxed">Safeguard medical documents, wills, and credentials privately.</p>
               </div>
             </div>
           </div>
         </div>
 
-        <div id="intro-footer" className="text-xs text-[#8A8F8B]">
-          © 2026 LifeBook. Your memories stay yours.
+        <div id="intro-footer" className="text-xs text-white/45">
+          © 2026 LifeBook Inc. Protecting your digital memoirs with privacy and care.
         </div>
       </div>
 
-      {/* Auth Form Side */}        <div id="landing-auth" className="flex-1 min-w-0 p-8 md:p-16 flex flex-col justify-center bg-[#F1EFEC]/60">
-        <div ref={authCardRef} className="max-w-md w-full mx-auto space-y-8 bg-[#FCFBF7] p-8 md:p-10 rounded-[24px] border border-[#E5E5E1] shadow-sm">
-          <div id="auth-header" className="text-center md:text-left pb-4 border-b border-[#E5E5E1]">
-            <h2 className="text-3xl font-serif italic text-[#1E2521] tracking-tight">
+      {/* Auth Form Side */}
+      <div id="landing-auth" className="flex-1 min-w-0 p-8 md:p-14 lg:p-16 flex flex-col justify-center bg-[#F7F4ED]">
+        <div ref={authCardRef} className="max-w-[380px] w-full mx-auto space-y-5">
+          <div id="auth-header" className="text-left">
+            <h2 className="text-3xl font-serif font-medium text-[#1E2521] tracking-tight">
               {isFamilyMode 
-                ? "Family Member Access" 
+                ? "Family member access" 
                 : forgotPasswordMode
-                  ? "Account Recovery"
+                  ? "Account recovery"
                   : isLogin 
-                    ? "Welcome Back" 
-                    : "Begin Your Legacy"}
+                    ? "Welcome back" 
+                    : "Create your account"}
             </h2>
-            <p className="text-[#8A8F8B] text-xs mt-2 uppercase font-mono font-bold tracking-wider">
+            <p className="text-[#6B6F6C] text-xs mt-1.5 leading-relaxed">
               {isFamilyMode
                 ? "Enter your name and the legacy key generated by the book owner to view their chronicles."
                 : forgotPasswordMode
@@ -334,8 +334,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                     ? "Verify the 6-digit confirmation code sent to your inbox to log in."
                     : "Enter your registered email address to recover your password and login."
                   : isLogin 
-                    ? "Sign in to review and write your digital life story." 
-                    : "Create a private ledger and preserve memoirs for future generations."}
+                    ? "Sign in to continue writing and exploring your life story." 
+                    : "Create a private space to preserve your memoirs for future generations."}
             </p>
           </div>
 
@@ -561,8 +561,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
             <>
               <form id="auth-form" onSubmit={handleSubmit} className="space-y-4">
                 {!isLogin && (
-                  <div className="space-y-1">
-                    <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Full Name</label>
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-medium text-[#454A46]">Full name</label>
                     <div className="relative">
                       <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
                         <UserIcon className="w-4 h-4" />
@@ -572,34 +572,34 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                         required
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="E.g., John Doe"
-                        className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                        placeholder="e.g., John Doe"
+                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                       />
                     </div>
                   </div>
                 )}
 
-                <div className="space-y-1">
-                  <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Email Address</label>
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#454A46]">Email address</label>
                   <div className="relative">
                     <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
                       <Mail className="w-4 h-4" />
                     </span>
                     <input
-                      type="type" // Keep original
+                      type="text"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="john@example.com"
-                      className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                     />
                   </div>
                 </div>
 
                 {!isLogin && (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Date of Birth</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-[#454A46]">Date of birth</label>
                       <div className="relative">
                         <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
                           <Calendar className="w-4 h-4" />
@@ -609,13 +609,13 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           required
                           value={dob}
                           onChange={(e) => setDob(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
 
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Phone (Optional)</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-[#454A46]">Phone (optional)</label>
                       <div className="relative">
                         <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
                           <Phone className="w-4 h-4" />
@@ -625,7 +625,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="+1 (555) 000-0000"
-                          className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
@@ -633,9 +633,9 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 )}
 
                 <div className="grid grid-cols-1 gap-4">
-                  <div className="space-y-1">
+                  <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
-                      <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Password</label>
+                      <label className="text-xs font-medium text-[#454A46]">Password</label>
                       {isLogin && (
                         <button
                           type="button"
@@ -646,9 +646,9 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                             setIsOtpStep(false);
                             setRecoverySuccessMessage("");
                           }}
-                          className="text-[10px] font-bold text-[#8A8F8B] hover:text-[#1E2521] uppercase tracking-wider underline cursor-pointer focus:outline-none"
+                          className="text-xs text-[#6B6F6C] hover:text-[#1E2521] cursor-pointer focus:outline-none"
                         >
-                          Forgot Password?
+                          Forgot password?
                         </button>
                       )}
                     </div>
@@ -662,14 +662,14 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                       />
                     </div>
                   </div>
 
                   {!isLogin && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">Confirm Password</label>
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-medium text-[#454A46]">Confirm password</label>
                       <div className="relative">
                         <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
                           <Lock className="w-4 h-4" />
@@ -680,7 +680,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="••••••••"
-                          className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
@@ -691,22 +691,22 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   id="submit-auth-btn"
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 mt-4 bg-[#315C4A] hover:bg-[#27493A] text-[#FCFBF7] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                  className="w-full py-2.5 mt-2 bg-[#3D6B59] hover:bg-[#315C4A] text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
                 >
                   {loading ? (
                     <Loader className="w-4 h-4 animate-spin" />
                   ) : (
                     <>
-                      <span>{isLogin ? "Log In" : "Create Account"}</span>
+                      <span>{isLogin ? "Log in" : "Create account"}</span>
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
                 </button>
 
-                <div className="relative flex py-2 items-center">
-                  <div className="flex-grow border-t border-[#E5E5E1]"></div>
-                  <span className="flex-shrink mx-4 text-[9px] text-[#8A8F8B] uppercase tracking-wider font-bold">Or continue with</span>
-                  <div className="flex-grow border-t border-[#E5E5E1]"></div>
+                <div className="relative flex py-1 items-center">
+                  <div className="flex-grow border-t border-[#E5E2D9]"></div>
+                  <span className="flex-shrink mx-3 text-xs text-[#8A8F8B]">or continue with</span>
+                  <div className="flex-grow border-t border-[#E5E2D9]"></div>
                 </div>
 
                 <button
@@ -714,9 +714,9 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   type="button"
                   onClick={triggerGoogleAuth}
                   disabled={loading}
-                  className="w-full py-3 bg-white hover:bg-[#F1EFEC] text-[#1E2521] rounded-[16px] text-xs font-medium uppercase tracking-[0.12em] flex items-center justify-center gap-2.5 cursor-pointer transition-colors border border-[#E5E5E1] disabled:opacity-50"
+                  className="w-full py-2.5 bg-white hover:bg-[#F1EFEC] text-[#1E2521] rounded-lg text-sm font-medium flex items-center justify-center gap-2.5 cursor-pointer transition-colors border border-[#DCD8CE] disabled:opacity-50"
                 >
-                  <svg className="w-4.5 h-4.5" viewBox="0 0 24 24">
+                  <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path
                       fill="#4285F4"
                       d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -738,24 +738,24 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 </button>
               </form>
 
-              <div id="auth-toggle-container" className="flex flex-col gap-4 text-center pt-2">
+              <div id="auth-toggle-container" className="flex flex-col gap-3 text-center pt-1">
                 <button
                   id="toggle-auth-btn"
                   onClick={() => {
                     setError("");
                     setIsLogin(!isLogin);
                   }}
-                  className="text-xs text-[#8A8F8B] hover:text-[#1E2521] font-medium uppercase tracking-[0.12em] underline cursor-pointer"
+                  className="text-xs text-[#454A46] hover:text-[#1E2521] font-medium underline underline-offset-2 cursor-pointer"
                 >
                   {isLogin 
-                    ? "Don't have an account? Create New Account" 
+                    ? "Don't have an account? Create one" 
                     : "Already registered? Log in to your account"}
                 </button>
 
                 <div className="relative flex py-1 items-center">
-                  <div className="flex-grow border-t border-[#E5E5E1]"></div>
-                  <span className="flex-shrink mx-4 text-[10px] text-[#8A8F8B] uppercase tracking-wider font-bold">Or enter as family member</span>
-                  <div className="flex-grow border-t border-[#E5E5E1]"></div>
+                  <div className="flex-grow border-t border-[#E5E2D9]"></div>
+                  <span className="flex-shrink mx-3 text-xs text-[#8A8F8B]">or enter as family member</span>
+                  <div className="flex-grow border-t border-[#E5E2D9]"></div>
                 </div>
 
                 <button
@@ -764,9 +764,9 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                     setError("");
                     setIsFamilyMode(true);
                   }}
-                  className="w-full py-3 border border-[#E5E5E1] hover:bg-[#FCFBF7] bg-[#FCFBF7] text-[#1E2521] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full py-2.5 border border-[#DCD8CE] hover:bg-[#F1EFEC] bg-white text-[#1E2521] rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
-                  <span>Continue as Family Member</span>
+                  <span>Continue as family member</span>
                 </button>
               </div>
             </>

@@ -521,8 +521,8 @@ export default function MemoryVault({ onMemoryChanged, guestMode }: MemoryVaultP
       {/* CRUD / Upload Form Modal */}
       {isFormOpen && (
         <div className="fixed inset-0 bg-[#141A16]/70 backdrop-blur-sm flex items-center justify-center p-4 z-50 overflow-y-auto animate-fade-in">
-          <div className="bg-[#FCFBF7] border border-[#E5E5E1] rounded-[32px] max-w-xl w-full max-h-[90vh] overflow-y-auto flex flex-col text-[#1E2521] shadow-2xl">
-            <div className="p-6 border-b border-[#E5E5E1] flex justify-between items-center bg-[#F1EFEC]">
+          <div className="bg-[#FCFBF7] border border-[#E5E5E1] rounded-2xl max-w-xl w-full max-h-[88vh] overflow-y-auto flex flex-col text-[#1E2521] shadow-2xl">
+            <div className="sticky top-0 z-10 p-6 border-b border-[#E5E5E1] flex justify-between items-center bg-[#F1EFEC]">
               <h3 className="font-serif italic text-xl text-[#1E2521]">
                 {editingMemory ? "Edit Memory Entry" : "Record New Life Memory"}
               </h3>
