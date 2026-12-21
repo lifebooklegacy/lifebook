@@ -159,13 +159,14 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
     }
 
     // No real Google path (auth present but server has no Firebase Admin) and no
-    // demo fallback either — tell the user exactly what is missing instead of a
-    // dead button.
+    // demo fallback either — move the user to the email/password panel and show a
+    // specific reason, instead of a dead button.
     setError(
       !auth
         ? "Google Sign-In client config (VITE_FIREBASE_*) is missing. Use email & password instead."
-        : "Google Sign-In server verification (FIREBASE_*) is not configured yet. Set DEMO_INSECURE_GOOGLE=1 for local testing, or configure Firebase Admin creds. Use email & password instead."
+        : "Google Sign-In server verification (FIREBASE_*) is not configured yet. Use email & password instead."
     );
+    setIsLogin(true);
   };
 
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
@@ -742,9 +743,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                       ? "Sign in with Google"
                       : authProviders?.demoGoogleEnabled
                         ? "Sign in with a Google account"
-                        : auth
-                          ? "Google Sign-In not configured"
-                          : "Google Sign-In unavailable"}
+                        : "Google Sign-In not configured"}
                   </span>
                 </button>
               </form>
