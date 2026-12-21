@@ -406,7 +406,7 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
 
       {/* Delivered Time Capsules Inbox */}
       <div className="pt-10 border-t border-[#E5E5E1] mt-10">
-        <div className="bg-white border border-[#E5E5E1] text-[#1E2521] p-6 rounded-2xl shadow-sm space-y-5">
+        <div className="bg-white border border-[#E5E5E1] text-[#1E2521] p-6 rounded-[24px] shadow-sm space-y-5">
           <div className="flex justify-between items-center flex-wrap gap-3">
             <div>
               <span className="inline-block bg-[#EBF2EE] text-[#3D6B59] text-xs font-medium px-2.5 py-0.5 rounded-full">
@@ -423,14 +423,14 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
               onClick={() => {
                 fetchMessages();
               }}
-              className="px-3.5 py-2 bg-[#EBF2EE] text-[#3D6B59] text-xs font-medium hover:bg-[#DCE8E1] transition-colors rounded-xl cursor-pointer"
+              className="px-3.5 py-2 bg-[#EBF2EE] text-[#3D6B59] text-xs font-medium hover:bg-[#DCE8E1] transition-colors rounded-[16px] cursor-pointer"
             >
               Refresh inbox
             </button>
           </div>
 
           {messages.filter(m => m.status === "delivered").length === 0 ? (
-            <div className="border border-dashed border-[#E5E5E1] rounded-xl p-8 text-center bg-[#FCFBF7]">
+            <div className="border border-dashed border-[#E5E5E1] rounded-[16px] p-8 text-center bg-[#FCFBF7]">
               <Mail className="w-8 h-8 text-[#7E9B89] mx-auto mb-2" />
               <p className="text-sm text-[#454A46] font-medium">
                 No delivered capsule messages have reached recipient mailboxes yet.
@@ -448,7 +448,7 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                 {messages.filter(m => m.status === "delivered").map(msg => (
                   <div
                     key={msg.id}
-                    className="bg-[#FCFBF7] text-[#1E2521] p-5 border border-[#E5E5E1] border-l-4 border-l-[#3D6B59] rounded-xl shadow-sm flex flex-col justify-between"
+                    className="bg-[#FCFBF7] text-[#1E2521] p-5 border border-[#E5E5E1] border-l-4 border-l-[#3D6B59] rounded-[16px] shadow-sm flex flex-col justify-between"
                   >
                     <div>
                       <div className="flex justify-between items-center gap-2 text-xs text-[#454A46] mb-2">
@@ -460,13 +460,13 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                       <h4 className="font-serif text-base font-semibold text-[#1E2521] border-b border-[#E5E5E1] pb-2">
                         {msg.title}
                       </h4>
-                      <p className="text-sm text-[#454A46] mt-3 font-sans bg-white p-3.5 rounded-xl border border-[#E5E5E1] whitespace-pre-wrap leading-relaxed">
+                      <p className="text-sm text-[#454A46] mt-3 font-sans bg-white p-3.5 rounded-[16px] border border-[#E5E5E1] whitespace-pre-wrap leading-relaxed">
                         &ldquo;{msg.content}&rdquo;
                       </p>
                     </div>
 
                     {msg.mediaUrl && (
-                      <div className="mt-3 p-2.5 bg-[#EBF2EE]/60 border border-[#D4E2DA] rounded-xl flex items-center justify-between gap-2">
+                      <div className="mt-3 p-2.5 bg-[#EBF2EE]/60 border border-[#D4E2DA] rounded-[16px] flex items-center justify-between gap-2">
                         <span className="text-xs text-[#3D6B59] font-medium flex items-center gap-1.5 truncate max-w-[70%]">
                           {msg.type === "voice" ? <Mic className="w-3.5 h-3.5 flex-shrink-0" /> : <Video className="w-3.5 h-3.5 flex-shrink-0" />}
                           <span className="truncate">{msg.mediaName || "Media capsule attachment"}</span>
@@ -475,7 +475,7 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                           href={msg.mediaUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="text-xs font-medium bg-[#3D6B59] text-white px-3 py-1.5 hover:bg-[#315C4A] transition-colors rounded-lg flex-shrink-0"
+                          className="text-xs font-medium bg-[#3D6B59] text-white px-3 py-1.5 hover:bg-[#315C4A] transition-colors rounded-[10px] flex-shrink-0"
                         >
                           Open attachment
                         </a>

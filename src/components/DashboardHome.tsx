@@ -96,7 +96,7 @@ export default function DashboardHome({
       sub: `${stats.totalMemories === 1 ? "Reflection" : "Reflections"} preserved`,
       icon: Heart,
       tab: "memories",
-      tint: "bg-rose-50 text-rose-700 border-rose-200/70",
+      tint: "bg-[#F9EFEB] text-[#B4543E] border-[#E8CDC4]",
     },
     {
       id: "stat-media",
@@ -114,7 +114,7 @@ export default function DashboardHome({
       sub: "Wills, policies & keys",
       icon: Shield,
       tab: "vault",
-      tint: "bg-amber-50 text-amber-800 border-amber-200/70",
+      tint: "bg-[#F7F0E0] text-[#8A6B3B] border-[#E5D5B3]",
     },
     {
       id: "stat-stories",
@@ -123,7 +123,7 @@ export default function DashboardHome({
       sub: `${pluralize(stats.storiesGeneratedCount, "Biography", "Biographies")} written`,
       icon: BookOpen,
       tab: "stories",
-      tint: "bg-sky-50 text-sky-800 border-sky-200/70",
+      tint: "bg-[#EFF4F7] text-[#2F5B73] border-[#CFE0EA]",
     },
   ];
 
@@ -149,7 +149,7 @@ export default function DashboardHome({
         initial="hidden"
         animate="visible"
         custom={1}
-        className="relative overflow-hidden rounded-2xl border border-[#243B31] bg-gradient-to-br from-[#1F342B] via-[#1B2D25] to-[#13201A] p-7 md:p-10 shadow-lg text-white"
+        className="relative overflow-hidden rounded-[24px] border border-[#243B31] bg-gradient-to-br from-[#1F342B] via-[#1B2D25] to-[#13201A] p-7 md:p-10 shadow-lg text-white"
       >
         <div className="pointer-events-none absolute -top-24 -right-16 w-80 h-80 rounded-full bg-[#6FA68C]/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-28 left-1/3 w-72 h-72 rounded-full bg-[#D4A962]/15 blur-3xl" />
@@ -162,7 +162,7 @@ export default function DashboardHome({
                 Digital legacy space
               </span>
               {guestMode && (
-                <span className="px-3 py-1 rounded-full text-xs font-medium bg-amber-400/20 text-amber-200 border border-amber-300/30">
+                <span className="px-3 py-1 rounded-full text-xs font-medium bg-[#C9A66B]/20 text-[#F3DFB8] border border-[#C9A66B]/40">
                   Family guest view
                 </span>
               )}
@@ -188,7 +188,7 @@ export default function DashboardHome({
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => onNavigate("memories")}
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FAF8F4] hover:bg-white text-[#1A2D24] text-sm font-semibold cursor-pointer transition-colors shadow-md"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-[10px] bg-[#FAF8F4] hover:bg-white text-[#1A2D24] text-sm font-semibold cursor-pointer transition-colors shadow-md"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add a memory</span>
@@ -197,7 +197,7 @@ export default function DashboardHome({
                   whileHover={{ scale: 1.02 }}
                   whileTap={{ scale: 0.98 }}
                   onClick={() => onNavigate("companion")}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium cursor-pointer transition-colors"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-[10px] bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium cursor-pointer transition-colors"
                 >
                   <MessageSquare className="w-4 h-4 text-[#C8E4D5]" />
                   <span>Talk with companion</span>
@@ -209,7 +209,7 @@ export default function DashboardHome({
           {/* Animated SVG Legacy Progress Ring */}
           <div
             id="completion-gauge"
-            className="flex items-center gap-5 p-5 rounded-2xl bg-white/[0.07] border border-white/15 backdrop-blur-sm min-w-[235px]"
+            className="flex items-center gap-5 p-5 rounded-[24px] bg-white/[0.07] border border-white/15 backdrop-blur-sm min-w-[235px]"
           >
             <div className="relative w-24 h-24 flex-shrink-0">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 100 100">
@@ -270,10 +270,10 @@ export default function DashboardHome({
               whileHover={{ y: -3 }}
               whileTap={{ scale: 0.985 }}
               onClick={() => onNavigate(card.tab)}
-              className="group text-left p-5 rounded-2xl bg-white hover:bg-[#FCFBF8] border border-[#E4E2DA] hover:border-[#3D6B59]/45 transition-colors cursor-pointer flex flex-col justify-between min-h-[144px] shadow-xs hover:shadow-md"
+              className="group text-left p-5 rounded-[24px] bg-white hover:bg-[#FCFBF8] border border-[#E4E2DA] hover:border-[#3D6B59]/45 transition-colors cursor-pointer flex flex-col justify-between min-h-[144px] shadow-xs hover:shadow-md"
             >
               <div className="flex justify-between items-start">
-                <div className={`p-2.5 rounded-xl border ${card.tint}`}>
+                <div className={`p-2.5 rounded-[10px] border ${card.tint}`}>
                   <Icon className="w-4.5 h-4.5" />
                 </div>
                 <ArrowUpRight className="w-4 h-4 text-[#9AA49E] group-hover:text-[#3D6B59] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all" />
@@ -301,7 +301,7 @@ export default function DashboardHome({
           initial="hidden"
           animate="visible"
           custom={6}
-          className="lg:col-span-2 p-6 md:p-7 rounded-2xl bg-white border border-[#E4E2DA] shadow-xs space-y-5"
+          className="lg:col-span-2 p-6 md:p-7 rounded-[24px] bg-white border border-[#E4E2DA] shadow-xs space-y-5"
         >
           <div className="flex flex-wrap justify-between items-center gap-3 pb-4 border-b border-[#EFECE5]">
             <div className="flex items-center gap-3">
@@ -329,7 +329,7 @@ export default function DashboardHome({
                 animate={{ opacity: 1, x: 0 }}
                 transition={{ delay: 0.22 + idx * 0.035, duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
                 onClick={() => !guestMode && onNavigate(item.targetTab)}
-                className={`group p-3.5 rounded-xl border flex items-center justify-between gap-4 transition-all ${
+                className={`group p-3.5 rounded-[10px] border flex items-center justify-between gap-4 transition-all ${
                   item.completed
                     ? "bg-[#F6F5F1]/70 border-[#E9E6DE] text-[#6B7670]"
                     : "bg-white border-[#E4E2DA] text-[#1E2522] hover:bg-[#F9FAF8] hover:border-[#3D6B59]/45 cursor-pointer"
@@ -397,11 +397,11 @@ export default function DashboardHome({
             initial="hidden"
             animate="visible"
             custom={7}
-            className="relative overflow-hidden p-6 rounded-2xl border border-[#CFE0D7] bg-gradient-to-b from-[#EFF5F1] to-white space-y-4 shadow-xs"
+            className="relative overflow-hidden p-6 rounded-[24px] border border-[#CFE0D7] bg-gradient-to-b from-[#EFF5F1] to-white space-y-4 shadow-xs"
           >
             <div className="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-[#3D6B59]/10 blur-2xl" />
             <div className="relative z-10 flex items-center gap-3">
-              <div className="p-2.5 rounded-xl bg-[#3D6B59] text-white shadow-xs">
+              <div className="p-2.5 rounded-[10px] bg-[#3D6B59] text-white shadow-xs">
                 <MessageSquare className="w-4.5 h-4.5" />
               </div>
               <div>
@@ -420,7 +420,7 @@ export default function DashboardHome({
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
               onClick={() => onNavigate("companion")}
-              className="relative z-10 w-full py-2.5 rounded-xl bg-[#3D6B59] hover:bg-[#2F5546] text-white text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
+              className="relative z-10 w-full py-2.5 rounded-[10px] bg-[#3D6B59] hover:bg-[#2F5546] text-white text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors shadow-sm"
             >
               <Plus className="w-4 h-4" />
               <span>Answer this prompt</span>
@@ -433,7 +433,7 @@ export default function DashboardHome({
             initial="hidden"
             animate="visible"
             custom={8}
-            className="rounded-2xl bg-white border border-[#E4E2DA] shadow-xs overflow-hidden"
+            className="rounded-[24px] bg-white border border-[#E4E2DA] shadow-xs overflow-hidden"
           >
             <details className="group">
               <summary className="list-none p-5 flex items-center justify-between cursor-pointer select-none text-sm font-medium text-[#1E2522] hover:bg-[#FAF9F6] transition-colors">

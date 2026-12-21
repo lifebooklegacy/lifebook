@@ -278,8 +278,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
           </p>
 
           <div id="intro-features" ref={introFeaturesRef} className="space-y-3">
-            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
-              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-[16px] transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-[10px] flex items-center justify-center flex-shrink-0 mt-0.5">
                 <Heart className="w-4 h-4" />
               </div>
               <div>
@@ -287,8 +287,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 <p className="text-white/65 text-xs mt-0.5 leading-relaxed">Log photos, videos, and oral stories with an interactive companion.</p>
               </div>
             </div>
-            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
-              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-[16px] transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-[10px] flex items-center justify-center flex-shrink-0 mt-0.5">
                 <BookOpen className="w-4 h-4" />
               </div>
               <div>
@@ -296,8 +296,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 <p className="text-white/65 text-xs mt-0.5 leading-relaxed">Turn timeline details into an elegant, printable narrative book.</p>
               </div>
             </div>
-            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-xl transition-colors hover:bg-white/[0.07]">
-              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
+            <div className="flex items-start gap-3.5 p-4 bg-white/[0.04] border border-white/10 rounded-[16px] transition-colors hover:bg-white/[0.07]">
+              <div className="w-9 h-9 bg-white/[0.08] border border-white/10 text-[#9ED0B6] rounded-[10px] flex items-center justify-center flex-shrink-0 mt-0.5">
                 <Shield className="w-4 h-4" />
               </div>
               <div>
@@ -573,7 +573,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder="e.g., John Doe"
-                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                       />
                     </div>
                   </div>
@@ -591,7 +591,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="john@example.com"
-                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                     />
                   </div>
                 </div>
@@ -609,7 +609,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           required
                           value={dob}
                           onChange={(e) => setDob(e.target.value)}
-                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
@@ -625,7 +625,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           value={phone}
                           onChange={(e) => setPhone(e.target.value)}
                           placeholder="+1 (555) 000-0000"
-                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
@@ -662,7 +662,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••"
-                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                        className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                       />
                     </div>
                   </div>
@@ -680,7 +680,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                           value={confirmPassword}
                           onChange={(e) => setConfirmPassword(e.target.value)}
                           placeholder="••••••••"
-                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-lg text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
+                          className="w-full pl-10 pr-4 py-2.5 bg-white border border-[#DCD8CE] rounded-[10px] text-[#1E2521] text-sm focus:outline-none focus:border-[#3D6B59] focus:ring-1 focus:ring-[#3D6B59]"
                         />
                       </div>
                     </div>
@@ -691,7 +691,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   id="submit-auth-btn"
                   type="submit"
                   disabled={loading}
-                  className="w-full py-2.5 mt-2 bg-[#3D6B59] hover:bg-[#315C4A] text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+                  className="w-full py-2.5 mt-2 bg-[#3D6B59] hover:bg-[#315C4A] text-white rounded-[10px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
                 >
                   {loading ? (
                     <Loader className="w-4 h-4 animate-spin" />
@@ -714,7 +714,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   type="button"
                   onClick={triggerGoogleAuth}
                   disabled={loading}
-                  className="w-full py-2.5 bg-white hover:bg-[#F1EFEC] text-[#1E2521] rounded-lg text-sm font-medium flex items-center justify-center gap-2.5 cursor-pointer transition-colors border border-[#DCD8CE] disabled:opacity-50"
+                  className="w-full py-2.5 bg-white hover:bg-[#F1EFEC] text-[#1E2521] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2.5 cursor-pointer transition-colors border border-[#DCD8CE] disabled:opacity-50"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path
@@ -764,7 +764,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                     setError("");
                     setIsFamilyMode(true);
                   }}
-                  className="w-full py-2.5 border border-[#DCD8CE] hover:bg-[#F1EFEC] bg-white text-[#1E2521] rounded-lg text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                  className="w-full py-2.5 border border-[#DCD8CE] hover:bg-[#F1EFEC] bg-white text-[#1E2521] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors"
                 >
                   <span>Continue as family member</span>
                 </button>

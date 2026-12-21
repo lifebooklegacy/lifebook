@@ -80,7 +80,10 @@ export default function Autobiography({ user, guestMode, onNavigate }: {
   const readRootRef = useRef<HTMLDivElement | null>(null);
 
   // -------- multi-language reading (major Indian languages, AI-translated)
-  const [lang, setLang] = useState<string>(() => loadJson(STORAGE_KEY_LANG, ""));
+  const [lang, setLang] = useState<string>(() => {
+    const saved = loadJson<string>(STORAGE_KEY_LANG, "");
+    return saved === "en-IN" ? "" : saved;
+  });
   const [translation, setTranslation] = useState<any>(null);
   const [translating, setTranslating] = useState(false);
   const [langError, setLangError] = useState<string | null>(null);
@@ -123,7 +126,7 @@ export default function Autobiography({ user, guestMode, onNavigate }: {
   // book changes. English is the original — nothing to fetch.
   useEffect(() => {
     localStorage.setItem(STORAGE_KEY_LANG, JSON.stringify(lang));
-    if (!lang || !auto || (auto.status !== "ready_for_review" && auto.status !== "published")) return;
+    if (!lang || lang === "en-IN" || !auto || (auto.status !== "ready_for_review" && auto.status !== "published")) return;
     let cancelled = false;
     setTranslating(true);
     setLangError(null);
@@ -319,7 +322,7 @@ export default function Autobiography({ user, guestMode, onNavigate }: {
           lang={lang}
           translating={translating}
           langError={langError}
-          onLangChange={(code: string) => { setLang(code); setTranslation(null); setLangError(null); }}
+          onLangChange={(code: string) => { setLang(code === "en-IN" ? "" : code); setTranslation(null); setLangError(null); }}
           user={user}
           guestMode={guestMode}
           emptyBook={emptyBook}
@@ -354,7 +357,7 @@ export default function Autobiography({ user, guestMode, onNavigate }: {
               lang={lang}
               translating={translating}
               langError={langError}
-              onLangChange={(code: string) => { setLang(code); setTranslation(null); setLangError(null); }}
+              onLangChange={(code: string) => { setLang(code === "en-IN" ? "" : code); setTranslation(null); setLangError(null); }}
               canEdit={canEditChapter}
               onBack={() => setView("book")}
               onPrev={() => openChapter(Math.max(0, chapterIdx - 1))}
@@ -375,27 +378,31 @@ export default function Autobiography({ user, guestMode, onNavigate }: {
 function LanguageBar({ lang, translating, error, onChange }: { lang: string; translating: boolean; error: string | null; onChange: (code: string) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="flex items-center gap-2 flex-wrap">
-        <Languages className="w-3.5 h-3.5 text-[#8A8F8B] flex-shrink-0" aria-hidden="true" />
-        <label htmlFor="auto-lang-select" className="text-[10px] uppercase tracking-[0.12em] text-[#8A8F8B]">Read in</label>
-        <select
-          id="auto-lang-select"
-          value={lang}
-          onChange={(e) => onChange(e.target.value)}
-          className="px-2.5 py-1.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-xs text-[#1E2521] focus:outline-none focus:border-[#315C4A] cursor-pointer"
-        >
-          {INDIAN_LANGUAGES.map((l) => (
-            <option key={l.code} value={l.code}>
-              {l.native === l.label ? l.label : `${l.native} · ${l.label}`}
-            </option>
-          ))}
-        </select>
-        {translating && <Loader className="w-3.5 h-3.5 animate-spin text-[#315C4A]" aria-label="Translating" />}
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <span className="p-1.5 rounded-[10px] bg-[#EBF2EE] text-[#3D6B59]">
+            <Languages className="w-4 h-4 flex-shrink-0" aria-hidden="true" />
+          </span>
+          <label htmlFor="auto-lang-select" className="text-xs font-medium text-[#5E6B64]">Read in</label>
+          <select
+            id="auto-lang-select"
+            value={lang}
+            onChange={(e) => onChange(e.target.value)}
+            className="px-3 py-1.5 bg-[#F6F5F1] border border-[#E4E2DA] rounded-[10px] text-xs font-medium text-[#1E2522] focus:outline-none focus:border-[#3D6B59] cursor-pointer"
+          >
+            {INDIAN_LANGUAGES.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.native === l.label ? l.label : `${l.native} · ${l.label}`}
+              </option>
+            ))}
+          </select>
+          {translating && <Loader className="w-4 h-4 animate-spin text-[#3D6B59]" aria-label="Translating" />}
+        </div>
         {lang !== "" && !translating && (
-          <span className="text-[10px] text-[#8A8F8B]">AI translation — switch to English to edit</span>
+          <span className="text-xs text-[#5E6B64]">AI translation — switch to English to edit</span>
         )}
       </div>
-      {error && <p className="text-[11px] text-[#B4543E]">{error}</p>}
+      {error && <p className="text-xs text-[#B4543E]">{error}</p>}
     </div>
   );
 }
@@ -410,25 +417,28 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
   const yearRange = years.length ? `${Math.min(...years.map(Number))} — Present` : undefined;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* The Book Cover (§17) */}
-      <div id="auto-cover" className="relative rounded-[24px] overflow-hidden border border-[#E5E5E1] shadow-md bg-[#FCFBF7] animate-rise-in">
-        <div className="absolute inset-0 bg-gradient-to-br from-[#E2EBE4]/60 via-transparent to-[#C9A66B]/10 pointer-events-none" aria-hidden="true"></div>
-        <div className="relative p-10 md:p-14 flex flex-col items-center text-center gap-4">
-          <span className="px-3 py-1 text-[10px] uppercase tracking-[0.18em] bg-[#E2EBE4] border border-[#B8C9BD] text-[#315C4A] rounded-full">
+      <div id="auto-cover" className="relative rounded-[24px] overflow-hidden border border-[#243B31] shadow-lg bg-gradient-to-br from-[#1F342B] via-[#1B2D25] to-[#13201A] text-white animate-rise-in">
+        <div className="pointer-events-none absolute -top-24 -right-16 w-80 h-80 rounded-full bg-[#6FA68C]/20 blur-3xl" aria-hidden="true"></div>
+        <div className="pointer-events-none absolute -bottom-24 -left-16 w-72 h-72 rounded-full bg-[#D4A962]/15 blur-3xl" aria-hidden="true"></div>
+        <div className="relative z-10 p-10 md:p-14 flex flex-col items-center text-center gap-3.5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium bg-white/10 border border-white/15 text-[#C8E4D5] rounded-full">
             {isPublished ? "Shared with family" : "Private draft"}
           </span>
-          <BookOpen className="w-8 h-8 text-[#C9A66B]" aria-hidden="true" />
-          <h1 className="text-3xl md:text-5xl font-serif text-[#1E2521] leading-tight">
+          <div className="w-12 h-12 rounded-[24px] bg-white/10 border border-white/15 flex items-center justify-center text-[#E4C285] mt-1">
+            <BookOpen className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h1 className="text-3xl md:text-5xl font-serif font-medium text-white leading-tight tracking-tight">
             {bookTitle ?? auto.title}
           </h1>
-          {(bookSubtitle ?? auto.subtitle) && <p className="font-serif italic text-[#454A46]">{bookSubtitle ?? auto.subtitle}</p>}
-          <p className="text-xs uppercase tracking-[0.15em] text-[#8A8F8B]">
+          {(bookSubtitle ?? auto.subtitle) && <p className="font-serif italic text-[#C8D8CE] max-w-xl">{bookSubtitle ?? auto.subtitle}</p>}
+          <p className="text-xs font-medium text-[#A8D0BB] capitalize">
             {user.name}{yearRange ? ` · ${yearRange}` : ""}
           </p>
           {auto.updatedAt && !emptyBook && (
-            <p className="text-[11px] text-[#8A8F8B]">
-              Last touched {new Date(auto.updatedAt).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}
+            <p className="text-xs text-[#9AB0A4]">
+              Last updated {new Date(auto.updatedAt).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}
             </p>
           )}
 
@@ -436,7 +446,7 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
             {!emptyBook && readyCount > 0 && (
               <button
                 onClick={() => onOpenChapter(0)}
-                className="px-6 py-2.5 bg-[#315C4A] hover:bg-[#27493A] text-[#FCFBF7] text-xs font-medium uppercase tracking-[0.12em] rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer shadow-sm"
+                className="px-6 py-2.5 bg-[#FAF8F4] hover:bg-white text-[#1A2D24] text-sm font-semibold rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer shadow-md"
               >
                 <Eye className="w-4 h-4" />
                 Continue reading
@@ -444,15 +454,15 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
             )}
             {!guestMode && (
               auto.status === "generating" ? (
-                <span className="px-6 py-2.5 bg-[#F1EFEC] text-[#8A8F8B] text-xs uppercase tracking-[0.12em] rounded-[10px] flex items-center gap-2">
+                <span className="px-6 py-2.5 bg-white/10 border border-white/15 text-[#C8E4D5] text-sm font-medium rounded-[10px] flex items-center gap-2">
                   <Loader className="w-4 h-4 animate-spin" /> Writing your story...
                 </span>
               ) : (
                 <button
                   onClick={onGenerate}
-                  className="px-6 py-2.5 bg-[#FCFBF7] hover:bg-[#F1EFEC] border border-[#E5E5E1] text-[#1E2521] text-xs font-medium uppercase tracking-[0.12em] rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer"
+                  className="px-5 py-2.5 bg-white/10 hover:bg-white/15 border border-white/15 text-white text-sm font-medium rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer"
                 >
-                  <Sparkles className="w-4 h-4 text-[#315C4A]" />
+                  <Sparkles className="w-4 h-4 text-[#9ED0B6]" />
                   {emptyBook ? "Write my story" : auto.upToDate === false ? "Add new memories" : "Rewrite draft"}
                 </button>
               )
@@ -463,16 +473,16 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
 
       {/* Read the book in a major Indian language (AI-translated, cached) */}
       {!emptyBook && (
-        <div className="px-4 py-3 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[16px] shadow-sm">
+        <div className="px-5 py-3.5 bg-white border border-[#E4E2DA] rounded-[24px] shadow-xs">
           <LanguageBar lang={lang} translating={translating} error={langError} onChange={onLangChange} />
         </div>
       )}
 
       {/* Honest empty state (§25) */}
       {emptyBook ? (
-        <div className="text-center py-16 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[24px] px-6">
-          <h2 className="text-xl font-serif italic text-[#1E2521]">Your story is waiting to be told</h2>
-          <p className="text-sm text-[#454A46] mt-2 max-w-md mx-auto leading-relaxed">
+        <div className="text-center py-16 bg-white border border-[#E4E2DA] rounded-[24px] px-6 shadow-xs">
+          <h2 className="text-xl font-serif font-medium text-[#1E2522]">Your story is waiting to be told</h2>
+          <p className="text-sm text-[#5E6B64] mt-2 max-w-md mx-auto leading-relaxed">
             {auto.sourceCount === 0
               ? "Your MyBiography grows from the memories you preserve. Add a few moments — a photograph, a place, a person — and your story will begin."
               : "Your memories are ready to become your story."}
@@ -480,7 +490,7 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
           {auto.sourceCount === 0 && onNavigate && !guestMode && (
             <button
               onClick={() => onNavigate("memories")}
-              className="mt-5 px-5 py-2.5 bg-[#315C4A] hover:bg-[#27493A] text-[#FCFBF7] text-xs font-medium uppercase tracking-[0.12em] rounded-[10px] cursor-pointer transition-colors"
+              className="mt-5 px-5 py-2.5 bg-[#3D6B59] hover:bg-[#2F5546] text-white text-sm font-medium rounded-[10px] cursor-pointer transition-colors shadow-sm"
             >
               Add your first memory
             </button>
@@ -490,7 +500,7 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
         <>
           {/* Source conflicts (§24) */}
           {!guestMode && (auto.conflicts ?? []).length > 0 && (
-            <div className="p-4 bg-[#F7F0E0] border border-[#E5D5B3] rounded-[16px] text-xs text-[#8A6B3B]">
+            <div className="p-4 bg-[#F7F0E0] border border-[#E5D5B3] rounded-[24px] text-xs text-[#8A6B3B]">
               <p className="font-semibold flex items-center gap-1.5"><AlertCircle className="w-3.5 h-3.5" /> Some memories contain different dates. Review before finalizing.</p>
               <ul className="list-disc pl-5 mt-2 space-y-1">
                 {(auto.conflicts ?? []).slice(0, 3).map((c: any, i: number) => <li key={i}>{c.detail}</li>)}
@@ -500,11 +510,11 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
 
           {/* Failed chapters (§29) */}
           {!guestMode && failedChapters.length > 0 && (
-            <div className="p-4 bg-[#F9EFEB] border border-[#E8CDC4] rounded-[16px] text-xs text-[#B4543E] flex items-center justify-between gap-3">
+            <div className="p-4 bg-[#F9EFEB] border border-[#E8CDC4] rounded-[24px] text-xs text-[#B4543E] flex items-center justify-between gap-3">
               <span>{auto.lastError ?? "Some chapters could not be written."}</span>
               <button
                 onClick={() => { onGenerate(); onRefresh(); }}
-                className="px-3 py-1.5 bg-[#B4543E] hover:bg-[#9E4132] text-white rounded-[10px] transition-colors cursor-pointer whitespace-nowrap"
+                className="px-3.5 py-1.5 bg-[#B4543E] hover:bg-[#9E4132] text-white rounded-[10px] transition-colors cursor-pointer whitespace-nowrap font-medium"
               >
                 <RefreshCw className="w-3.5 h-3.5 inline mr-1" /> Retry
               </button>
@@ -512,36 +522,40 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
           )}
 
           {/* Table of contents (§15) */}
-          <nav aria-label="Chapters" className="bg-[#FCFBF7] border border-[#E5E5E1] rounded-[24px] shadow-sm overflow-hidden">
-            <div className="px-6 py-4 border-b border-[#E5E5E1] flex items-center justify-between">
-              <h2 className="font-serif italic text-lg text-[#1E2521]">Chapters</h2>
-              <span className="text-[10px] uppercase tracking-[0.12em] text-[#8A8F8B]">
+          <nav aria-label="Chapters" className="bg-white border border-[#E4E2DA] rounded-[24px] shadow-xs overflow-hidden">
+            <div className="px-6 py-4 border-b border-[#EFECE5] flex items-center justify-between">
+              <h2 className="font-serif font-medium text-xl text-[#1E2522]">Chapters</h2>
+              <span className="text-xs font-medium text-[#2F5546] bg-[#EBF2EE] border border-[#CFE0D7] px-2.5 py-0.5 rounded-full">
                 {readyCount} of {auto.chapters.length} written
               </span>
             </div>
-            <ol className="divide-y divide-[#E5E5E1]">
+            <ol className="divide-y divide-[#EFECE5]">
               {auto.chapters.map((ch: Chapter, i: number) => (
                 <li key={ch.id}>
                   <button
                     onClick={() => onOpenChapter(i)}
                     aria-current={i === 0 ? "true" : undefined}
-                    className="w-full px-6 py-4 flex items-center gap-4 hover:bg-[#F7F4ED] transition-colors text-left cursor-pointer"
+                    className="group w-full px-6 py-4 flex items-center gap-4 hover:bg-[#F9FAF8] transition-colors text-left cursor-pointer"
                   >
-                    <span className="font-serif text-lg text-[#C9A66B] w-8 text-right flex-shrink-0">{i + 1}</span>
+                    <span className="w-8 h-8 rounded-[10px] bg-[#EBF2EE] text-[#3D6B59] font-serif font-medium text-sm flex items-center justify-center flex-shrink-0">
+                      {i + 1}
+                    </span>
                     <span className="flex-1 min-w-0">
-                      <span className="block font-serif text-[#1E2521] truncate">{ch.title}</span>
-                      <span className="block text-[11px] text-[#8A8F8B] mt-0.5">
+                      <span className="block font-serif font-medium text-base text-[#1E2522] truncate">{ch.title}</span>
+                      <span className="block text-xs text-[#5E6B64] mt-0.5">
                         {ch.period ? `${ch.period} · ` : ""}{ch.memoryCount} memories{ch.photos.length ? ` · ${ch.photos.length} photos` : ""}
                       </span>
                     </span>
                     {ch.status === "ready" ? (
-                      <Check className="w-4 h-4 text-[#7E9B89] flex-shrink-0" aria-label="Written" />
+                      <span className="p-1 rounded-full bg-[#EBF2EE] text-[#3D6B59] flex-shrink-0" aria-label="Written">
+                        <Check className="w-3.5 h-3.5" />
+                      </span>
                     ) : ch.status === "failed" ? (
                       <AlertCircle className="w-4 h-4 text-[#B4543E] flex-shrink-0" aria-label="Needs retry" />
                     ) : (
                       <Loader className="w-4 h-4 animate-spin text-[#8A8F8B] flex-shrink-0" aria-label="Writing" />
                     )}
-                    <ChevronRight className="w-4 h-4 text-[#8A8F8B] flex-shrink-0" />
+                    <ChevronRight className="w-4 h-4 text-[#9AA49E] group-hover:text-[#3D6B59] group-hover:translate-x-0.5 transition-all flex-shrink-0" />
                   </button>
                 </li>
               ))}
@@ -553,7 +567,7 @@ function BookView({ auto, bookTitle, bookSubtitle, lang, translating, langError,
             <div className="flex justify-center">
               <button
                 onClick={onPublish}
-                className="px-6 py-2.5 bg-[#FCFBF7] hover:bg-[#F1EFEC] border border-[#B8C9BD] text-[#315C4A] text-xs font-medium uppercase tracking-[0.12em] rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer"
+                className="px-6 py-2.5 bg-white hover:bg-[#F6F5F1] border border-[#CFE0D7] text-[#3D6B59] text-sm font-medium rounded-[10px] flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
               >
                 <Share2 className="w-4 h-4" />
                 {isPublished ? "Make private again" : "Share with my family"}
