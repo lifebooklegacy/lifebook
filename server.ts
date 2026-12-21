@@ -3648,6 +3648,13 @@ async function checkAndDeliverScheduledMessages() {
 
     for (const msg of db.messages) {
       if (msg.status === "scheduled" || msg.status === "failed") {
+        // Bound retries on failed capsules so invalid SMTP creds or permanent
+        // errors don't hammer the mail server every 10 seconds forever.
+        if (msg.status === "failed") {
+          const retries = msg.retryCount ?? 0;
+          if (retries >= 3) continue;
+          if (msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
+        }
         let shouldDeliver = false;
         let targetDateTime: Date | null = null;
 
@@ -3755,6 +3762,8 @@ async function checkAndDeliverScheduledMessages() {
 
             msg.status = "delivered";
             msg.deliveredAt = new Date().toISOString();
+            msg.retryCount = undefined;
+            msg.nextRetryAt = undefined;
             msg.error = undefined;
             if (deliveryResult && deliveryResult.previewUrl) {
               msg.previewUrl = deliveryResult.previewUrl;
@@ -3770,7 +3779,13 @@ async function checkAndDeliverScheduledMessages() {
             updated = true;
             console.log(`[Scheduler] Automatically delivered scheduled message ID: ${msg.id} successfully!`);
           } catch (sendErr: any) {
-            console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}. Error:`, sendErr);
+            const isAuthError = sendErr?.code === "EAUTH" || sendErr?.responseCode === 535;
+            const nextRetries = isAuthError ? 3 : (msg.retryCount ?? 0) + 1;
+            msg.retryCount = nextRetries;
+            msg.nextRetryAt = nextRetries < 3
+              ? new Date(Date.now() + 60_000 * Math.pow(2, nextRetries - 1)).toISOString()
+              : undefined;
+            console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}: ${sendErr?.message || sendErr}`);
             const failureMessage = sendErr.message || "Unknown SMTP/Resend delivery error";
             // Deduplicate: a past-due failed capsule is retried every scheduler
             // tick, so only alert when the failure reason actually changes.
