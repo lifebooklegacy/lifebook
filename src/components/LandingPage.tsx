@@ -158,10 +158,13 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
       return;
     }
 
+    // No real Google path (auth present but server has no Firebase Admin) and no
+    // demo fallback either — tell the user exactly what is missing instead of a
+    // dead button.
     setError(
       !auth
         ? "Google Sign-In client config (VITE_FIREBASE_*) is missing. Use email & password instead."
-        : "Google Sign-In server verification (FIREBASE_*) is not configured yet. Use email & password instead."
+        : "Google Sign-In server verification (FIREBASE_*) is not configured yet. Set DEMO_INSECURE_GOOGLE=1 for local testing, or configure Firebase Admin creds. Use email & password instead."
     );
   };
 
@@ -713,7 +716,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   id="google-signin-btn"
                   type="button"
                   onClick={triggerGoogleAuth}
-                  disabled={loading}
+                  disabled={loading || (!auth && !authProviders?.demoGoogleEnabled)}
                   className="w-full py-2.5 bg-white hover:bg-[#F1EFEC] text-[#1E2521] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2.5 cursor-pointer transition-colors border border-[#DCD8CE] disabled:opacity-50"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -734,7 +737,15 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                       d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
                     />
                   </svg>
-                  <span>Sign in with Google</span>
+                  <span>
+                    {auth && authProviders?.googleEnabled
+                      ? "Sign in with Google"
+                      : authProviders?.demoGoogleEnabled
+                        ? "Sign in with a Google account"
+                        : auth
+                          ? "Google Sign-In not configured"
+                          : "Google Sign-In unavailable"}
+                  </span>
                 </button>
               </form>
 
