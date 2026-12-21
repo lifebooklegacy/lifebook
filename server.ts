@@ -1714,7 +1714,9 @@ app.post("/api/auth/google", authRateLimiter, async (req, res) => {
     let picture = "";
     let googleId = "";
 
-    if (getApps().length > 0) {
+    const looksLikeIdToken = credential.split(".").length === 3;
+
+    if (looksLikeIdToken && getApps().length > 0) {
       try {
         const decoded = await getAuth().verifyIdToken(credential, true);
         email = String(decoded.email || "").trim().toLowerCase();
@@ -1737,9 +1739,10 @@ app.post("/api/auth/google", authRateLimiter, async (req, res) => {
         return res.status(401).json({ error: msg });
       }
     } else {
-      // ponytail: demo-only fallback while the deployment has no Firebase
-      // Admin credentials. Accepts explicit demo identities ("email|name")
-      // gated behind DEMO_INSECURE_GOOGLE=1; never enabled silently.
+      // ponytail: demo-only fallback for local dev. Accepts explicit demo
+      // identities ("email|name") gated behind DEMO_INSECURE_GOOGLE=1; never
+      // enabled silently. Coexists with real Firebase Admin (real ID tokens take
+      // the verified branch above).
       // Upgrade path: configure FIREBASE_* creds and remove this branch.
       if (process.env.DEMO_INSECURE_GOOGLE !== "1") {
         return res.status(501).json({ error: "Google sign-in is not configured on this server yet." });
