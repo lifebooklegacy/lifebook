@@ -26,6 +26,7 @@ for (const [name, cmd, args] of [
   ["db-race-check", "npx", ["tsx", "test/db-race-check.ts"]],
   ["supabase-sync-check", "npx", ["tsx", "test/supabase-sync-check.ts"]],
   ["server-routes-check", "npx", ["tsx", "test/server-routes-check.ts"]],
+  ["google-verify-check", "npx", ["tsx", "test/google-verify-check.ts"]],
   ["security-hardening-check", "npx", ["tsx", "test/security-hardening-check.ts"]],
   ["message-capsule-check", "npx", ["tsx", "test/message-capsule-check.ts"]],
   ["companion-tuning-check", "npx", ["tsx", "test/companion-tuning-check.ts"]],

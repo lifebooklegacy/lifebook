@@ -511,31 +511,45 @@ var isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL || typeof glob
 process.on("unhandledRejection", (reason) => {
   console.error("[UnhandledRejection]", reason?.stack || reason);
 });
-if (getApps().length === 0) {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
-  if (projectId && clientEmail && privateKey) {
+var firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+var firebaseClientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+var firebasePrivateKey = process.env.FIREBASE_PRIVATE_KEY;
+var firebaseHasServiceAccount = false;
+var canVerifyGoogleTokens = getApps().length > 0;
+if (!canVerifyGoogleTokens && firebaseProjectId) {
+  if (firebaseClientEmail && firebasePrivateKey) {
     try {
-      const normalizedKey = privateKey.trim().replace(/^["']|["']$/g, "").replace(/\\\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
-      if (process.env.VITE_FIREBASE_PROJECT_ID && process.env.VITE_FIREBASE_PROJECT_ID !== projectId) {
-        console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${projectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID}`);
-      }
+      const normalizedKey = firebasePrivateKey.trim().replace(/^["']|["']$/g, "").replace(/\\\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
       initializeApp({
         credential: cert({
-          projectId,
-          clientEmail,
+          projectId: firebaseProjectId,
+          clientEmail: firebaseClientEmail,
           privateKey: normalizedKey
         }),
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`
+        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || `${firebaseProjectId}.firebasestorage.app`
       });
-      console.log("Firebase Admin SDK initialized successfully.");
+      firebaseHasServiceAccount = true;
+      canVerifyGoogleTokens = true;
+      console.log("Firebase Admin SDK initialized with a service account.");
     } catch (err) {
-      console.error("Failed to initialize Firebase Admin SDK:", err);
+      console.error("[Firebase] Service-account init failed; Google Sign-In falls back to public-key verification:", err?.message || err);
     }
-  } else {
-    console.warn("Firebase Admin SDK credentials not fully specified in environment variables. Safe bypass activated.");
   }
+  if (!canVerifyGoogleTokens) {
+    try {
+      initializeApp({ projectId: firebaseProjectId });
+      canVerifyGoogleTokens = true;
+      console.log(`Firebase Admin SDK initialized for project ${firebaseProjectId} (project ID only: ID token verification enabled).`);
+    } catch (err) {
+      console.error("[Firebase] Project-ID-only init failed:", err?.message || err);
+    }
+  }
+}
+if (!canVerifyGoogleTokens && getApps().length === 0) {
+  console.warn("[Firebase] No FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID on this server. Google Sign-In server verification is off; email & password still works.");
+}
+if (process.env.VITE_FIREBASE_PROJECT_ID && firebaseProjectId && process.env.VITE_FIREBASE_PROJECT_ID !== firebaseProjectId) {
+  console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${firebaseProjectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID} \u2014 Google ID tokens will fail aud/iss checks.`);
 }
 var app = express();
 var PORT = parseInt(process.env.PORT || "3000", 10);
@@ -1422,7 +1436,7 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
         }
         console.warn("[Auth] Supabase provisioning failed; creating local identity:", err?.message);
       }
-    } else if (getApps().length > 0) {
+    } else if (firebaseHasServiceAccount) {
       const auth = getAuth();
       const userRecord = await auth.createUser({
         email,
@@ -1772,7 +1786,7 @@ app.post("/api/auth/family-login", authRateLimiter, (req, res) => {
 });
 app.get("/api/auth/providers", (_req, res) => {
   res.json({
-    googleEnabled: getApps().length > 0,
+    googleEnabled: canVerifyGoogleTokens,
     demoGoogleEnabled: process.env.DEMO_INSECURE_GOOGLE === "1"
   });
 });
@@ -1786,9 +1800,10 @@ app.post("/api/auth/google", authRateLimiter, async (req, res) => {
     let name = "";
     let picture = "";
     let googleId = "";
-    if (getApps().length > 0) {
+    const looksLikeIdToken = credential.split(".").length === 3;
+    if (looksLikeIdToken && canVerifyGoogleTokens) {
       try {
-        const decoded = await getAuth().verifyIdToken(credential, true);
+        const decoded = await getAuth().verifyIdToken(credential, firebaseHasServiceAccount);
         email = String(decoded.email || "").trim().toLowerCase();
         name = String(decoded.name || "").trim();
         picture = typeof decoded.picture === "string" ? decoded.picture : "";
@@ -2058,7 +2073,7 @@ app.post("/api/upload", authMiddleware, async (req, res) => {
         console.warn("Supabase Storage upload failed, falling back:", supabaseErr.message);
       }
     }
-    if (getApps().length > 0) {
+    if (firebaseHasServiceAccount) {
       try {
         const bucket = getStorage().bucket();
         const fileRef = bucket.file(`uploads/${uniqueFilename}`);
@@ -3351,6 +3366,11 @@ async function checkAndDeliverScheduledMessages() {
     let updated = false;
     for (const msg of db.messages) {
       if (msg.status === "scheduled" || msg.status === "failed") {
+        if (msg.status === "failed") {
+          const retries = msg.retryCount ?? 0;
+          if (retries >= 3) continue;
+          if (msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
+        }
         let shouldDeliver = false;
         let targetDateTime = null;
         if (msg.deliveryDateUtc) {
@@ -3442,6 +3462,8 @@ async function checkAndDeliverScheduledMessages() {
             });
             msg.status = "delivered";
             msg.deliveredAt = (/* @__PURE__ */ new Date()).toISOString();
+            msg.retryCount = void 0;
+            msg.nextRetryAt = void 0;
             msg.error = void 0;
             if (deliveryResult && deliveryResult.previewUrl) {
               msg.previewUrl = deliveryResult.previewUrl;
@@ -3455,7 +3477,11 @@ async function checkAndDeliverScheduledMessages() {
             updated = true;
             console.log(`[Scheduler] Automatically delivered scheduled message ID: ${msg.id} successfully!`);
           } catch (sendErr) {
-            console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}. Error:`, sendErr);
+            const isAuthError = sendErr?.code === "EAUTH" || sendErr?.responseCode === 535;
+            const nextRetries = isAuthError ? 3 : (msg.retryCount ?? 0) + 1;
+            msg.retryCount = nextRetries;
+            msg.nextRetryAt = nextRetries < 3 ? new Date(Date.now() + 6e4 * Math.pow(2, nextRetries - 1)).toISOString() : void 0;
+            console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}: ${sendErr?.message || sendErr}`);
             const failureMessage = sendErr.message || "Unknown SMTP/Resend delivery error";
             const isNewFailure = msg.error !== failureMessage;
             msg.status = "failed";

@@ -36,39 +36,69 @@ process.on("unhandledRejection", (reason: any) => {
   console.error("[UnhandledRejection]", reason?.stack || reason);
 });
 
-// Initialize Firebase Admin SDK safely using direct modular imports
-if (getApps().length === 0) {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-  const privateKey = process.env.FIREBASE_PRIVATE_KEY;
+// Initialize Firebase Admin SDK safely using direct modular imports.
+//
+// Two capability levels, because only one of them needs a secret:
+//  - project ID only (FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID): enough for
+//    verifyIdToken(). It checks the JWT signature against Google's public keys and
+//    compares aud/iss with the project ID. No service-account key is used.
+//  - full service account (project ID + client email + private key): also enables
+//    Storage, createUser() and the revocation check. These call Google APIs.
+//
+// Google Sign-In must not depend on the private key. A host that only has the
+// client config (VITE_FIREBASE_*) can still verify real Google ID tokens.
+const firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || "").trim();
+const firebaseClientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+const firebasePrivateKey = process.env.FIREBASE_PRIVATE_KEY;
+// True only after the cert credential is accepted: Storage/createUser/revocation work.
+let firebaseHasServiceAccount = false;
+// True when this process can verify Firebase ID tokens (Google Sign-In server side).
+let canVerifyGoogleTokens = getApps().length > 0;
 
-  if (projectId && clientEmail && privateKey) {
+if (!canVerifyGoogleTokens && firebaseProjectId) {
+  if (firebaseClientEmail && firebasePrivateKey) {
     try {
-      const normalizedKey = privateKey
+      const normalizedKey = firebasePrivateKey
         .trim()
         .replace(/^["']|["']$/g, '')
         .replace(/\\\\n/g, '\n')
         .replace(/\\n/g, '\n')
         .replace(/\r\n/g, '\n')
         .trim();
-      if (process.env.VITE_FIREBASE_PROJECT_ID && process.env.VITE_FIREBASE_PROJECT_ID !== projectId) {
-        console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${projectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID}`);
-      }
       initializeApp({
         credential: cert({
-          projectId,
-          clientEmail,
+          projectId: firebaseProjectId,
+          clientEmail: firebaseClientEmail,
           privateKey: normalizedKey,
         }),
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || `${projectId}.firebasestorage.app`,
+        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || `${firebaseProjectId}.firebasestorage.app`,
       });
-      console.log("Firebase Admin SDK initialized successfully.");
-    } catch (err) {
-      console.error("Failed to initialize Firebase Admin SDK:", err);
+      firebaseHasServiceAccount = true;
+      canVerifyGoogleTokens = true;
+      console.log("Firebase Admin SDK initialized with a service account.");
+    } catch (err: any) {
+      console.error("[Firebase] Service-account init failed; Google Sign-In falls back to public-key verification:", err?.message || err);
     }
-  } else {
-    console.warn("Firebase Admin SDK credentials not fully specified in environment variables. Safe bypass activated.");
   }
+
+  if (!canVerifyGoogleTokens) {
+    try {
+      // No credential on purpose: project ID alone is enough to verify ID tokens.
+      initializeApp({ projectId: firebaseProjectId });
+      canVerifyGoogleTokens = true;
+      console.log(`Firebase Admin SDK initialized for project ${firebaseProjectId} (project ID only: ID token verification enabled).`);
+    } catch (err: any) {
+      console.error("[Firebase] Project-ID-only init failed:", err?.message || err);
+    }
+  }
+}
+
+if (!canVerifyGoogleTokens && getApps().length === 0) {
+  console.warn("[Firebase] No FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID on this server. Google Sign-In server verification is off; email & password still works.");
+}
+
+if (process.env.VITE_FIREBASE_PROJECT_ID && firebaseProjectId && process.env.VITE_FIREBASE_PROJECT_ID !== firebaseProjectId) {
+  console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${firebaseProjectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID} — Google ID tokens will fail aud/iss checks.`);
 }
 
 const app = express();
@@ -1265,7 +1295,7 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
         // Transient provider failure: fall through to a local identity.
         console.warn("[Auth] Supabase provisioning failed; creating local identity:", err?.message);
       }
-    } else if (getApps().length > 0) {
+    } else if (firebaseHasServiceAccount) {
       const auth = getAuth();
       const userRecord = await auth.createUser({
         email: email,
@@ -1691,7 +1721,7 @@ app.post("/api/auth/family-login", authRateLimiter, (req, res) => {
 
 app.get("/api/auth/providers", (_req, res) => {
   res.json({
-    googleEnabled: getApps().length > 0,
+    googleEnabled: canVerifyGoogleTokens,
     demoGoogleEnabled: process.env.DEMO_INSECURE_GOOGLE === "1",
   });
 });
@@ -1716,9 +1746,11 @@ app.post("/api/auth/google", authRateLimiter, async (req, res) => {
 
     const looksLikeIdToken = credential.split(".").length === 3;
 
-    if (looksLikeIdToken && getApps().length > 0) {
+    if (looksLikeIdToken && canVerifyGoogleTokens) {
       try {
-        const decoded = await getAuth().verifyIdToken(credential, true);
+        // Revocation check needs a real service account (extra Google API call).
+        // Signature/audience/expiry verification does not.
+        const decoded = await getAuth().verifyIdToken(credential, firebaseHasServiceAccount);
         email = String(decoded.email || "").trim().toLowerCase();
         name = String(decoded.name || "").trim();
         picture = typeof decoded.picture === "string" ? decoded.picture : "";
@@ -2021,8 +2053,8 @@ app.post("/api/upload", authMiddleware, async (req, res) => {
       }
     }
 
-    // 2) Firebase Storage, if Admin SDK is initialized
-    if (getApps().length > 0) {
+    // 2) Firebase Storage, if Admin SDK has a service account (project-ID-only apps can't write)
+    if (firebaseHasServiceAccount) {
       try {
         const bucket = getStorage().bucket();
         const fileRef = bucket.file(`uploads/${uniqueFilename}`);
