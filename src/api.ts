@@ -14,6 +14,24 @@ import {
 // API base URL - dynamic resolved based on deployment
 const API_BASE = import.meta.env.VITE_API_BASE || "";
 
+// Read an error body safely: a crashed host/proxy can return plain text or
+// HTML, which must not surface as "Unexpected token ... is not valid JSON".
+async function responseError(res: Response, fallback: string): Promise<string> {
+  const text = await res.text().catch(() => "");
+  if (text) {
+    try {
+      const data = JSON.parse(text);
+      const msg = data && (data.error || data.message);
+      if (msg) return String(msg);
+    } catch {
+      /* non-JSON error body */
+    }
+  }
+  return res.status >= 500
+    ? `${fallback} The server is temporarily unavailable. Please try again.`
+    : fallback;
+}
+
 const getHeaders = () => {
   const userId = localStorage.getItem("lifebook_userId");
   return {
@@ -45,16 +63,6 @@ export const api = {
     }).catch(() => {});
   },
 
-  async getAuthProviders(): Promise<{ googleEnabled: boolean; demoGoogleEnabled: boolean }> {
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/providers`);
-      if (!res.ok) return { googleEnabled: false, demoGoogleEnabled: false };
-      return res.json();
-    } catch {
-      return { googleEnabled: false, demoGoogleEnabled: false };
-    }
-  },
-
   isLoggedIn(): boolean {
     return !!localStorage.getItem("lifebook_userId");
   },
@@ -70,8 +78,7 @@ export const api = {
       body: JSON.stringify(data)
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Registration failed");
+      throw new Error(await responseError(res, "Registration failed"));
     }
     const user = await res.json();
     this.setSession(user.id);
@@ -85,42 +92,7 @@ export const api = {
       body: JSON.stringify(data)
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Login failed");
-    }
-    const user = await res.json();
-    this.setSession(user.id);
-    return user;
-  },
-
-  async loginWithGoogle(email: string, name: string, googleId?: string): Promise<User> {
-    // Demo path: explicit demo identity, sent as a scoped credential string.
-    // Only meaningful when the server runs with DEMO_INSECURE_GOOGLE=1.
-    const res = await fetch(`${API_BASE}/api/auth/google`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential: `${email}|${name || ""}` })
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Google Sign-In failed");
-    }
-    const user = await res.json();
-    this.setSession(user.id);
-    return user;
-  },
-
-  async loginWithGoogleCredential(credential: string): Promise<User> {
-    // Real path: Firebase Auth ID token from the Google popup, verified
-    // server-side. The server never trusts client-sent profile fields.
-    const res = await fetch(`${API_BASE}/api/auth/google`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential })
-    });
-    if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Google Sign-In failed");
+      throw new Error(await responseError(res, "Login failed"));
     }
     const user = await res.json();
     this.setSession(user.id);
@@ -144,8 +116,7 @@ export const api = {
       body: JSON.stringify({ legacyKey, familyMemberName })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Family member login failed");
+      throw new Error(await responseError(res, "Family member login failed"));
     }
     const user = await res.json();
     this.setSession(user.id);
@@ -159,8 +130,7 @@ export const api = {
       body: JSON.stringify({ email })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Password recovery request failed");
+      throw new Error(await responseError(res, "Password recovery request failed"));
     }
     return res.json();
   },
@@ -172,8 +142,7 @@ export const api = {
       body: JSON.stringify({ email, otp })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Login confirmation failed");
+      throw new Error(await responseError(res, "Login confirmation failed"));
     }
     const user = await res.json();
     this.setSession(user.id);
@@ -188,8 +157,7 @@ export const api = {
       body: JSON.stringify({ filename, base64Data, type })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "File upload failed");
+      throw new Error(await responseError(res, "File upload failed"));
     }
     return res.json();
   },
@@ -201,8 +169,7 @@ export const api = {
       body: JSON.stringify({ base64Data })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Image description failed");
+      throw new Error(await responseError(res, "Image description failed"));
     }
     return res.json();
   },
@@ -213,8 +180,7 @@ export const api = {
       headers: getHeaders()
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Instant delivery failed");
+      throw new Error(await responseError(res, "Instant delivery failed"));
     }
     return res.json();
   },
@@ -543,8 +509,7 @@ export const api = {
       body: JSON.stringify(data)
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Profile update failed");
+      throw new Error(await responseError(res, "Profile update failed"));
     }
     return res.json();
   },
@@ -555,8 +520,7 @@ export const api = {
       headers: getHeaders()
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Failed to regenerate legacy key");
+      throw new Error(await responseError(res, "Failed to regenerate legacy key"));
     }
     return res.json();
   },
@@ -568,8 +532,7 @@ export const api = {
       body: JSON.stringify({ legacyKey })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Failed to save your legacy key");
+      throw new Error(await responseError(res, "Failed to save your legacy key"));
     }
     return res.json();
   },
@@ -581,8 +544,7 @@ export const api = {
       body: JSON.stringify(data)
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Password change failed");
+      throw new Error(await responseError(res, "Password change failed"));
     }
   },
 
@@ -620,8 +582,7 @@ export const api = {
       body: JSON.stringify({ planTier, paymentMethod })
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || "Failed to upgrade subscription");
+      throw new Error(await responseError(res, "Failed to upgrade subscription"));
     }
     return res.json();
   },

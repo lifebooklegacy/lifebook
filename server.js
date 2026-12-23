@@ -97,9 +97,6 @@ function createGroqClient(apiKey) {
 // server.ts
 import dotenv from "dotenv";
 import nodemailer from "nodemailer";
-import { initializeApp, cert, getApps } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
-import { getStorage } from "firebase-admin/storage";
 import cors from "cors";
 import crypto2 from "crypto";
 import net from "net";
@@ -511,46 +508,6 @@ var isVercel = process.env.VERCEL === "1" || !!process.env.VERCEL || typeof glob
 process.on("unhandledRejection", (reason) => {
   console.error("[UnhandledRejection]", reason?.stack || reason);
 });
-var firebaseProjectId = (process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || "").trim();
-var firebaseClientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-var firebasePrivateKey = process.env.FIREBASE_PRIVATE_KEY;
-var firebaseHasServiceAccount = false;
-var canVerifyGoogleTokens = getApps().length > 0;
-if (!canVerifyGoogleTokens && firebaseProjectId) {
-  if (firebaseClientEmail && firebasePrivateKey) {
-    try {
-      const normalizedKey = firebasePrivateKey.trim().replace(/^["']|["']$/g, "").replace(/\\\\n/g, "\n").replace(/\\n/g, "\n").replace(/\r\n/g, "\n").trim();
-      initializeApp({
-        credential: cert({
-          projectId: firebaseProjectId,
-          clientEmail: firebaseClientEmail,
-          privateKey: normalizedKey
-        }),
-        storageBucket: process.env.FIREBASE_STORAGE_BUCKET || process.env.VITE_FIREBASE_STORAGE_BUCKET || `${firebaseProjectId}.firebasestorage.app`
-      });
-      firebaseHasServiceAccount = true;
-      canVerifyGoogleTokens = true;
-      console.log("Firebase Admin SDK initialized with a service account.");
-    } catch (err) {
-      console.error("[Firebase] Service-account init failed; Google Sign-In falls back to public-key verification:", err?.message || err);
-    }
-  }
-  if (!canVerifyGoogleTokens) {
-    try {
-      initializeApp({ projectId: firebaseProjectId });
-      canVerifyGoogleTokens = true;
-      console.log(`Firebase Admin SDK initialized for project ${firebaseProjectId} (project ID only: ID token verification enabled).`);
-    } catch (err) {
-      console.error("[Firebase] Project-ID-only init failed:", err?.message || err);
-    }
-  }
-}
-if (!canVerifyGoogleTokens && getApps().length === 0) {
-  console.warn("[Firebase] No FIREBASE_PROJECT_ID or VITE_FIREBASE_PROJECT_ID on this server. Google Sign-In server verification is off; email & password still works.");
-}
-if (process.env.VITE_FIREBASE_PROJECT_ID && firebaseProjectId && process.env.VITE_FIREBASE_PROJECT_ID !== firebaseProjectId) {
-  console.warn(`[Firebase] Project ID mismatch: FIREBASE_PROJECT_ID=${firebaseProjectId} vs VITE_FIREBASE_PROJECT_ID=${process.env.VITE_FIREBASE_PROJECT_ID} \u2014 Google ID tokens will fail aud/iss checks.`);
-}
 var app = express();
 var PORT = parseInt(process.env.PORT || "3000", 10);
 app.disable("x-powered-by");
@@ -578,11 +535,10 @@ app.use((req, res, next) => {
   if (process.env.NODE_ENV === "production") {
     res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   }
-  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   const devWsConnect = process.env.NODE_ENV !== "production" ? " ws://localhost:* ws://127.0.0.1:*" : "";
   res.setHeader(
     "Content-Security-Policy",
-    `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://www.gstatic.com https://apis.google.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:${devWsConnect}; frame-src https://checkout.razorpay.com https://api.razorpay.com https://*.firebaseapp.com https://*.web.app https://accounts.google.com; object-src 'none'; base-uri 'self'; form-action 'self'`
+    `default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self' https: wss:${devWsConnect}; frame-src https://checkout.razorpay.com https://api.razorpay.com; object-src 'none'; base-uri 'self'; form-action 'self'`
   );
   next();
 });
@@ -730,12 +686,16 @@ function supabaseHeaders(extra = {}) {
     ...extra
   };
 }
+var SUPABASE_TIMEOUT_MS = 8e3;
+function supabaseFetch(url, init = {}) {
+  return fetch(url, { ...init, signal: AbortSignal.timeout(SUPABASE_TIMEOUT_MS) });
+}
 function isRealSupabaseConfig() {
   if (!/^https:\/\//.test(SUPABASE_URL_ENV) || !SUPABASE_KEY_ENV) return false;
   return !/your-project|your-service|change-me|example/i.test(`${SUPABASE_URL_ENV} ${SUPABASE_KEY_ENV}`);
 }
 async function supabaseAdminCreateUser(email, password, userMetadata) {
-  const res = await fetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users`, {
+  const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users`, {
     method: "POST",
     headers: supabaseHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ email, password, email_confirm: true, user_metadata: userMetadata })
@@ -748,7 +708,7 @@ async function supabaseAdminCreateUser(email, password, userMetadata) {
   return res.json();
 }
 async function supabaseAdminSetPassword(uid, password) {
-  const res = await fetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
+  const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
     method: "PUT",
     headers: supabaseHeaders({ "Content-Type": "application/json" }),
     body: JSON.stringify({ password })
@@ -758,7 +718,7 @@ async function supabaseAdminSetPassword(uid, password) {
 async function supabasePasswordLogin(email, password) {
   let res;
   try {
-    res = await fetch(`${SUPABASE_URL_ENV}/auth/v1/token?grant_type=password`, {
+    res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/token?grant_type=password`, {
       method: "POST",
       headers: supabaseHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify({ email, password })
@@ -808,7 +768,7 @@ async function downloadDbFromSupabase() {
     return;
   }
   try {
-    const res = await fetch(`${SUPABASE_URL_ENV}/rest/v1/${VAULT_TABLE}?select=db_key,db_value`, {
+    const res = await supabaseFetch(`${SUPABASE_URL_ENV}/rest/v1/${VAULT_TABLE}?select=db_key,db_value`, {
       headers: supabaseHeaders()
     });
     if (!res.ok) {
@@ -841,7 +801,7 @@ async function uploadDbToSupabase(data) {
   try {
     const rows = Object.entries(data).filter(([key]) => key !== "_id").map(([db_key, db_value]) => ({ db_key, db_value: vaultEncryptionEnabled() ? sealVaultValue(db_value) : db_value }));
     if (rows.length === 0) return;
-    const res = await fetch(`${SUPABASE_URL_ENV}/rest/v1/${VAULT_TABLE}`, {
+    const res = await supabaseFetch(`${SUPABASE_URL_ENV}/rest/v1/${VAULT_TABLE}`, {
       method: "POST",
       headers: supabaseHeaders({
         "Content-Type": "application/json",
@@ -1010,7 +970,7 @@ function writeDb(data) {
     }
     if (supabaseConfigured()) {
       lastDbDownloadTime = 0;
-      uploadDbToSupabase(data).catch((err) => {
+      return uploadDbToSupabase(data).catch((err) => {
         console.error("[Supabase DB] Failed to upload db in background:", err);
       });
     }
@@ -1436,14 +1396,6 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
         }
         console.warn("[Auth] Supabase provisioning failed; creating local identity:", err?.message);
       }
-    } else if (firebaseHasServiceAccount) {
-      const auth = getAuth();
-      const userRecord = await auth.createUser({
-        email,
-        password,
-        displayName: name
-      });
-      userId = userRecord.uid;
     }
     const legacyKey = generateLegacyKey(dob, legacyKeysInUse(db));
     const newUser = {
@@ -1459,8 +1411,8 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
       createdAt: (/* @__PURE__ */ new Date()).toISOString()
     };
     db.users.push(newUser);
-    addNotification(userId, "Welcome to LifeBook!", `Hello ${name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${legacyKey} with your descendants.`);
-    writeDb(db);
+    addNotification(userId, "Welcome to LifeBook!", `Hello ${name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${legacyKey} with your descendants.`, db);
+    await writeDb(db);
     res.status(201).json({
       id: generateToken(userId),
       name,
@@ -1474,16 +1426,7 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
       createdAt: newUser.createdAt
     });
   } catch (error) {
-    console.error("[Auth] Firebase registration error:", error);
-    if (error.code === "auth/email-already-exists") {
-      return res.status(400).json({ error: "Email is already registered" });
-    }
-    if (error.code === "auth/invalid-email") {
-      return res.status(400).json({ error: "Invalid email address" });
-    }
-    if (error.code === "auth/weak-password") {
-      return res.status(400).json({ error: "Password is too weak" });
-    }
+    console.error("[Auth] Registration error:", error);
     return res.status(500).json({ error: `Registration failed: ${error.message}` });
   }
 });
@@ -1537,7 +1480,7 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
           createdAt: (/* @__PURE__ */ new Date()).toISOString()
         };
         db.users.push(user);
-        addNotification(user.id, "Welcome to LifeBook!", `Hello ${user.name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${user.legacyKey} with your descendants.`);
+        addNotification(user.id, "Welcome to LifeBook!", `Hello ${user.name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${user.legacyKey} with your descendants.`, db);
         userIndex = db.users.length - 1;
       }
     } else {
@@ -1556,7 +1499,7 @@ app.post("/api/auth/login", authRateLimiter, async (req, res) => {
       user.legacyKey = generateLegacyKey(user.dob, legacyKeysInUse(db, user.id));
     }
     db.users[userIndex] = user;
-    writeDb(db);
+    await writeDb(db);
     const completion = calculateCompletion(user.id, db);
     res.json({
       id: generateToken(user.id),
@@ -1593,7 +1536,7 @@ app.post("/api/auth/forgot-password", authRateLimiter, async (req, res) => {
     user.loginOtp = otp;
     user.loginOtpExpiry = otpExpiry;
     user.loginOtpAttempts = 0;
-    writeDb(db);
+    await writeDb(db);
     try {
       const emailResult = await sendEmail({
         to: user.email,
@@ -1634,7 +1577,7 @@ app.post("/api/auth/forgot-password", authRateLimiter, async (req, res) => {
     message: "If an account with this email exists, a confirmation code has been sent."
   });
 });
-app.post("/api/auth/confirm-login", authRateLimiter, (req, res) => {
+app.post("/api/auth/confirm-login", authRateLimiter, async (req, res) => {
   const { email, otp } = req.body;
   if (!email || !otp) {
     return res.status(400).json({ error: "Email address and confirmation code are required." });
@@ -1668,7 +1611,7 @@ app.post("/api/auth/confirm-login", authRateLimiter, (req, res) => {
     user.legacyKey = generateLegacyKey(user.dob, legacyKeysInUse(db, user.id));
   }
   db.users[userIndex] = user;
-  writeDb(db);
+  await writeDb(db);
   const completion = calculateCompletion(user.id, db);
   res.json({
     id: generateToken(user.id),
@@ -1784,117 +1727,6 @@ app.post("/api/auth/family-login", authRateLimiter, (req, res) => {
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
   });
 });
-app.get("/api/auth/providers", (_req, res) => {
-  res.json({
-    googleEnabled: canVerifyGoogleTokens,
-    demoGoogleEnabled: process.env.DEMO_INSECURE_GOOGLE === "1"
-  });
-});
-app.post("/api/auth/google", authRateLimiter, async (req, res) => {
-  const { credential } = req.body;
-  if (!credential || typeof credential !== "string") {
-    return res.status(400).json({ error: "Google credential is required" });
-  }
-  try {
-    let email = "";
-    let name = "";
-    let picture = "";
-    let googleId = "";
-    const looksLikeIdToken = credential.split(".").length === 3;
-    if (looksLikeIdToken && canVerifyGoogleTokens) {
-      try {
-        const decoded = await getAuth().verifyIdToken(credential, firebaseHasServiceAccount);
-        email = String(decoded.email || "").trim().toLowerCase();
-        name = String(decoded.name || "").trim();
-        picture = typeof decoded.picture === "string" ? decoded.picture : "";
-        googleId = String(decoded.uid || "");
-        if (!email) {
-          return res.status(401).json({ error: "Your Google account has no email address." });
-        }
-        if (decoded.email_verified === false) {
-          return res.status(401).json({ error: "Your Google account email must be verified to sign in." });
-        }
-      } catch (err) {
-        console.error("[Auth] Google ID token verification failed:", err?.code || err?.message);
-        const msg = err?.code === "auth/id-token-expired" ? "Your Google sign-in token expired. Please try signing in again." : err?.code === "auth/id-token-revoked" ? "Your Google session was revoked. Please sign in again." : "Google sign-in could not be verified. Please try again.";
-        return res.status(401).json({ error: msg });
-      }
-    } else {
-      if (process.env.DEMO_INSECURE_GOOGLE !== "1") {
-        return res.status(501).json({ error: "Google sign-in is not configured on this server yet." });
-      }
-      const [demoEmail, demoName] = String(credential).split("|");
-      if (!demoEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(demoEmail)) {
-        return res.status(400).json({ error: "Invalid demo credential format" });
-      }
-      email = demoEmail.toLowerCase();
-      name = demoName || "";
-      googleId = `google_demo_${crypto2.createHash("sha256").update(email).digest("hex").slice(0, 24)}`;
-    }
-    const db = readDb();
-    const userIndex = db.users.findIndex(
-      (u) => u.email?.toLowerCase() === email.toLowerCase() || googleId && u.googleUid === googleId
-    );
-    let user = userIndex === -1 ? null : db.users[userIndex];
-    if (!user) {
-      const legacyKey = generateLegacyKey("", legacyKeysInUse(db));
-      user = {
-        id: googleId || `google_${crypto2.randomUUID()}`,
-        googleUid: googleId || void 0,
-        name: name || email.split("@")[0],
-        email,
-        password: "",
-        // OAuth identities have no local password
-        dob: "",
-        phone: "",
-        profilePhoto: picture,
-        legacyKey,
-        createdAt: (/* @__PURE__ */ new Date()).toISOString()
-      };
-      db.users.push(user);
-      addNotification(user.id, "Welcome to LifeBook!", `Hello ${user.name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${legacyKey} with your descendants.`);
-      writeDb(db);
-    } else {
-      let changed = false;
-      if (googleId && !user.googleUid) {
-        user.googleUid = googleId;
-        changed = true;
-      }
-      if (picture && !user.profilePhoto) {
-        user.profilePhoto = picture;
-        changed = true;
-      }
-      if (name && !user.name) {
-        user.name = name;
-        changed = true;
-      }
-      if (!user.legacyKey) {
-        user.legacyKey = generateLegacyKey(user.dob, legacyKeysInUse(db, user.id));
-        changed = true;
-      }
-      if (changed) {
-        db.users[userIndex] = user;
-        writeDb(db);
-      }
-    }
-    const completion = calculateCompletion(user.id, db);
-    res.json({
-      id: generateToken(user.id),
-      name: user.name,
-      email: user.email,
-      dob: user.dob,
-      phone: user.phone || "",
-      profilePhoto: user.profilePhoto || "",
-      hasPassword: Boolean(user.password),
-      legacyCompletion: completion,
-      legacyKey: user.legacyKey,
-      createdAt: user.createdAt
-    });
-  } catch (err) {
-    console.error("[Auth] Google sign-in error:", err);
-    return res.status(500).json({ error: "Google sign-in failed" });
-  }
-});
 app.post("/api/settings/legacy-key/regenerate", authMiddleware, (req, res) => {
   const userId = req.userId;
   const db = readDb();
@@ -1930,13 +1762,13 @@ app.post("/api/settings/legacy-key/custom", authMiddleware, (req, res) => {
   writeDb(db);
   res.json({ legacyKey: raw });
 });
-app.post("/api/auth/logout", authMiddleware, (req, res) => {
+app.post("/api/auth/logout", authMiddleware, async (req, res) => {
   if (!req.isGuest) {
     const db = readDb();
     const user = db.users.find((u) => u.id === req.userId);
     if (user) {
       user.sessionsValidFrom = Date.now();
-      writeDb(db);
+      await writeDb(db);
     }
   }
   res.json({ success: true });
@@ -2055,7 +1887,7 @@ app.post("/api/upload", authMiddleware, async (req, res) => {
     if (supabaseConfigured()) {
       try {
         const contentType = type === "image" ? `image/${extension.replace(".", "") || "png"}` : type === "audio" ? `audio/${extension.replace(".", "") || "mpeg"}` : type === "video" ? `video/${extension.replace(".", "") || "mp4"}` : "application/octet-stream";
-        const upRes = await fetch(`${SUPABASE_URL_ENV}/storage/v1/object/uploads/${uniqueFilename}`, {
+        const upRes = await supabaseFetch(`${SUPABASE_URL_ENV}/storage/v1/object/uploads/${uniqueFilename}`, {
           method: "POST",
           headers: supabaseHeaders({
             "Content-Type": contentType,
@@ -2071,33 +1903,6 @@ app.post("/api/upload", authMiddleware, async (req, res) => {
         return res.json({ url: publicUrl, name: filename });
       } catch (supabaseErr) {
         console.warn("Supabase Storage upload failed, falling back:", supabaseErr.message);
-      }
-    }
-    if (firebaseHasServiceAccount) {
-      try {
-        const bucket = getStorage().bucket();
-        const fileRef = bucket.file(`uploads/${uniqueFilename}`);
-        let contentType = "application/octet-stream";
-        if (type === "image") {
-          contentType = `image/${extension.replace(".", "") || "png"}`;
-        } else if (type === "audio") {
-          contentType = `audio/${extension.replace(".", "") || "mpeg"}`;
-        } else if (type === "video") {
-          contentType = `video/${extension.replace(".", "") || "mp4"}`;
-        }
-        await fileRef.save(buffer, {
-          metadata: {
-            contentType
-          }
-        });
-        const [publicUrl] = await fileRef.getSignedUrl({
-          action: "read",
-          expires: "03-09-2076"
-        });
-        console.log(`Uploaded ${filename} to Firebase Storage: ${publicUrl}`);
-        return res.json({ url: publicUrl, name: filename });
-      } catch (storageErr) {
-        console.warn("Firebase Storage upload failed, falling back to local filesystem:", storageErr.message);
       }
     }
     const filePath = path.join(UPLOADS_DIR, uniqueFilename);

@@ -1,6 +1,4 @@
 import React, { useState, useEffect } from "react";
-import { signOut } from "firebase/auth";
-import { auth } from "./firebase";
 import { User, DashboardStats, Notification, UserRole } from "./types";
 import { api } from "./api";
 
@@ -121,9 +119,6 @@ export default function App() {
 
   const handleLogout = () => {
     void api.logout();
-    if (auth) {
-      signOut(auth).catch(() => {});
-    }
     setUser(null);
     setGuestMode(false);
     setStats(null);

@@ -14,8 +14,6 @@ export default defineConfig(() => {
         "react",
         "react-dom/client",
         "lucide-react",
-        "firebase/app",
-        "firebase/auth",
       ],
       // Don't stall the first page load waiting for a fresh crawl to finish.
       holdUntilCrawlEnd: false,
@@ -27,7 +25,6 @@ export default defineConfig(() => {
           // don't invalidate the whole bundle (clears the >500 kB warning).
           manualChunks(id: string) {
             if (!/[\\/]node_modules[\\/]/.test(id)) return undefined;
-            if (id.includes('firebase')) return 'firebase';
             if (/[\\/]react(-dom)?[\\/]|[\\/]scheduler[\\/]/.test(id)) return 'react';
             return 'vendor';
           },

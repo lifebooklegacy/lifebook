@@ -451,7 +451,7 @@ export default function SettingsPanel({ user, onProfileUpdated, onLogout }: Sett
               <h3 className="font-serif italic text-lg text-[#1A1A1A]">Security Credentials</h3>
               {!needsCurrentPassword && (
                 <p className="text-[11px] text-[#454A46] mt-1">
-                  You signed in with Google. Set a LifeBook password below if you also want to sign in with email &amp; password.
+                  Set a LifeBook password below so you can also sign in with email &amp; password.
                 </p>
               )}
             </div>
