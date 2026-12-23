@@ -1113,8 +1113,14 @@ async function sendEmail({
 
     console.log(`[Email Service] SMTP dispatch success! Msg ID: ${info.messageId}`);
     return { success: true, messageId: info.messageId };
+  } else if (process.env.VERCEL || process.env.NODE_ENV === "production") {
+    // Never fake success in production: Ethereal mail never reaches a real
+    // inbox, so the user waits for a code that never arrives. Fail loud so the
+    // caller can report the real problem.
+    console.error("[Email Service] No email transport configured. Set SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS (or EMAIL_PROTOCOL=Resend + RESEND_API_KEY) in this deployment's environment.");
+    throw new Error("Email delivery is not configured on this server. Set SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS in the deployment environment.");
   } else {
-    // Elegant Zero-Config Fallback: Dynamic Ethereal Test SMTP Server
+    // Development-only fallback: Ethereal Test SMTP Server (mail is preview-only)
     console.log(`[Email Service] No credentials configured. Deploying dynamic Ethereal test SMTP server on-the-fly...`);
     try {
       const testAccount = await nodemailer.createTestAccount();
@@ -1234,8 +1240,14 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
         const created = await supabaseAdminCreateUser(normalizedEmail, String(password), { name: String(name).trim(), dob, phone: phone || "" }, false);
         if (created?.id) pendingSupabaseUid = String(created.id);
       } catch (err: any) {
-        if (err?.status === 422 || /already.*(exist|register)/i.test(String(err?.message || ""))) {
+        const msg = String(err?.message || "");
+        // Supabase sends 422 for several reasons (e.g. weak_password), not just
+        // duplicates. Only report "already registered" when the error says so.
+        if (/already.*(exist|register)|user_already_exists/i.test(msg)) {
           return res.status(400).json({ error: "Email is already registered" });
+        }
+        if (/weak_password|Password should contain/i.test(msg)) {
+          return res.status(400).json({ error: "Password must contain uppercase and lowercase letters, a number, and a symbol." });
         }
         console.warn("[Auth] Supabase pending registration failed; will use local identity on confirm:", err?.message);
       }
