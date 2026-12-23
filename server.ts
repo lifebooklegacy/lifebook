@@ -730,14 +730,13 @@ function generateLegacyKey(dob?: string, taken?: Set<string>): string {
   return `LB-${datePart}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
-// Secure Session Secret derived from FIREBASE_PRIVATE_KEY or environment secret
-// ponytail: per-boot random fallback logs everyone out on restart; set SESSION_SECRET in production
-const JWT_SECRET =
+// Secure Session Secret — set SESSION_SECRET in production; otherwise a random
+// per-boot secret is used and all sessions reset on restart (ponytail).
+  const JWT_SECRET =
   process.env.SESSION_SECRET ||
-  process.env.FIREBASE_PRIVATE_KEY ||
   crypto.randomBytes(32).toString("hex");
 
-if (!process.env.SESSION_SECRET && !process.env.FIREBASE_PRIVATE_KEY) {
+if (!process.env.SESSION_SECRET) {
   console.warn("[SECURITY] SESSION_SECRET not set — using a random per-boot secret. All sessions reset on restart. Set SESSION_SECRET before production!");
 }
 
@@ -840,7 +839,7 @@ function authMiddleware(req: express.Request, res: express.Response, next: expre
   // If this is a guest family member session
   if (userId.startsWith("guest_")) {
     // Tokens are `guest_<ownerId>_<name>`. Owner ids may themselves contain
-    // underscores (e.g. `local_<uuid>` for non-Firebase accounts), so the
+    // underscores (e.g. `local_<uuid>` for local-identity accounts), so the
     // owner id is base64url-encoded in new tokens. Old tokens carry the raw
     // id — accept whichever form matches a real user.
     const rest = userId.slice("guest_".length);
@@ -1898,7 +1897,7 @@ app.get("/api/memories", authMiddleware, (req: any, res) => {
   res.json(memories);
 });
 
-app.post("/api/memories", authMiddleware, (req: any, res) => {
+app.post("/api/memories", authMiddleware, async (req: any, res) => {
   const userId = req.userId;
   const { title, description, date, location, tags, media } = req.body;
 
@@ -1920,13 +1919,13 @@ app.post("/api/memories", authMiddleware, (req: any, res) => {
   };
 
   db.memories.push(newMemory);
-  addNotification(userId, "Memory Added", `Successfully saved your memory: "${title}".`);
-  writeDb(db);
+  addNotification(userId, "Memory Added", `Successfully saved your memory: "${title}".`, db);
+  await writeDb(db);
 
   res.status(201).json(newMemory);
 });
 
-app.put("/api/memories/:id", authMiddleware, (req: any, res) => {
+app.put("/api/memories/:id", authMiddleware, async (req: any, res) => {
   const userId = req.userId;
   const { id } = req.params;
   const { title, description, date, location, tags, media } = req.body;
@@ -1949,12 +1948,12 @@ app.put("/api/memories/:id", authMiddleware, (req: any, res) => {
   };
 
   db.memories[index] = updatedMemory;
-  writeDb(db);
+  await writeDb(db);
 
   res.json(updatedMemory);
 });
 
-app.delete("/api/memories/:id", authMiddleware, (req: any, res) => {
+app.delete("/api/memories/:id", authMiddleware, async (req: any, res) => {
   const userId = req.userId;
   const { id } = req.params;
 
@@ -1965,8 +1964,8 @@ app.delete("/api/memories/:id", authMiddleware, (req: any, res) => {
   }
 
   db.memories = db.memories.filter((m: any) => !(m.id === id && m.userId === userId));
-  addNotification(userId, "Memory Deleted", `Deleted the memory: "${memory.title}".`);
-  writeDb(db);
+  addNotification(userId, "Memory Deleted", `Deleted the memory: "${memory.title}".`, db);
+  await writeDb(db);
 
   res.json({ success: true });
 });

@@ -1051,8 +1051,8 @@ function generateLegacyKey(dob, taken) {
   }
   return `LB-${datePart}-${crypto2.randomBytes(3).toString("hex").toUpperCase()}`;
 }
-var JWT_SECRET = process.env.SESSION_SECRET || process.env.FIREBASE_PRIVATE_KEY || crypto2.randomBytes(32).toString("hex");
-if (!process.env.SESSION_SECRET && !process.env.FIREBASE_PRIVATE_KEY) {
+var JWT_SECRET = process.env.SESSION_SECRET || crypto2.randomBytes(32).toString("hex");
+if (!process.env.SESSION_SECRET) {
   console.warn("[SECURITY] SESSION_SECRET not set \u2014 using a random per-boot secret. All sessions reset on restart. Set SESSION_SECRET before production!");
 }
 function safeEqual(a, b) {
@@ -1955,7 +1955,7 @@ app.get("/api/memories", authMiddleware, (req, res) => {
   const memories = db.memories.filter((m) => m.userId === userId);
   res.json(memories);
 });
-app.post("/api/memories", authMiddleware, (req, res) => {
+app.post("/api/memories", authMiddleware, async (req, res) => {
   const userId = req.userId;
   const { title, description, date, location, tags, media } = req.body;
   if (!title || !description || !date) {
@@ -1974,11 +1974,11 @@ app.post("/api/memories", authMiddleware, (req, res) => {
     createdAt: (/* @__PURE__ */ new Date()).toISOString()
   };
   db.memories.push(newMemory);
-  addNotification(userId, "Memory Added", `Successfully saved your memory: "${title}".`);
-  writeDb(db);
+  addNotification(userId, "Memory Added", `Successfully saved your memory: "${title}".`, db);
+  await writeDb(db);
   res.status(201).json(newMemory);
 });
-app.put("/api/memories/:id", authMiddleware, (req, res) => {
+app.put("/api/memories/:id", authMiddleware, async (req, res) => {
   const userId = req.userId;
   const { id } = req.params;
   const { title, description, date, location, tags, media } = req.body;
@@ -1997,10 +1997,10 @@ app.put("/api/memories/:id", authMiddleware, (req, res) => {
     media: Array.isArray(media) ? media : db.memories[index].media
   };
   db.memories[index] = updatedMemory;
-  writeDb(db);
+  await writeDb(db);
   res.json(updatedMemory);
 });
-app.delete("/api/memories/:id", authMiddleware, (req, res) => {
+app.delete("/api/memories/:id", authMiddleware, async (req, res) => {
   const userId = req.userId;
   const { id } = req.params;
   const db = readDb();
@@ -2009,8 +2009,8 @@ app.delete("/api/memories/:id", authMiddleware, (req, res) => {
     return res.status(404).json({ error: "Memory not found" });
   }
   db.memories = db.memories.filter((m) => !(m.id === id && m.userId === userId));
-  addNotification(userId, "Memory Deleted", `Deleted the memory: "${memory.title}".`);
-  writeDb(db);
+  addNotification(userId, "Memory Deleted", `Deleted the memory: "${memory.title}".`, db);
+  await writeDb(db);
   res.json({ success: true });
 });
 app.get("/api/timeline", authMiddleware, (req, res) => {

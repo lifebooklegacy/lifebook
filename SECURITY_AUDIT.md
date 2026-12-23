@@ -40,7 +40,7 @@ admin-role gating, Razorpay HMAC verification, secret scanner in CI). This audit
 |---|---|---|
 | proxy-addr 2.0.7 (via express) | critical (IP spoofing) | patched via `npm audit fix` (2.0.8+) |
 | nodemailer ≤10.0.8 (9.1.1 installed) | high (TLS servername reuse, DoS) | upgraded to fixed major |
-| @fastify/busboy ≤3.2.1 (via firebase-admin) | high (DoS/CRLF) | patched via `npm audit fix` |
+| @fastify/busboy ≤3.2.1 (via firebase-admin) | high (DoS/CRLF) | patched via `npm audit fix` — firebase-admin is removed; this row should be revisited. |
 | source-map-js ≤1.2.1 (via tailwind, dev) | high | patched via `npm audit fix` |
 | @grpc/grpc-js (via firebase → firestore) | high | **Accepted risk**: the app uses only Firebase *Auth*; firestore is dead weight in the bundle and the vendor "fix" is a downgrade to firebase@9. Remove firestore by migrating off the meta-package when Firebase Admin is next touched. |
 
@@ -49,7 +49,7 @@ admin-role gating, Razorpay HMAC verification, secret scanner in CI). This audit
 - **Session tokens live in localStorage** (SPA architecture). Mitigated by CSP and the
   absence of third-party scripts; migrating to HttpOnly cookie sessions would be the
   upgrade path and is a larger architectural change.
-- **`uploads` storage is public** (Supabase public bucket / 50-year Firebase signed URLs).
+- **`uploads` storage is public** (Supabase public bucket).
   Per-object signed URLs with short TTLs are the upgrade path; doing it now would break
   every URL already stored in user memories.
 - **In-memory rate limiter + in-process scheduler** assume a single warm instance

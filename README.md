@@ -29,9 +29,8 @@ Express API (server.ts, served by api/index.ts on Vercel)
         │
         ├─ Auth: custom HMAC-signed bearer tokens (7-day expiry)
         │   · password login (scrypt hashes) · OTP recovery email
-        │   · Google Sign-In (Firebase Auth popup → local session)
+        │   · Supabase Auth (email/password) as the primary identity provider
         │   · guest "Family View-Only" sessions via Legacy Key (GET-only)
-        ├─ Firebase Admin (optional): mirrors identities into Firebase Auth
         ├─ Google Gemini (REST adapter): biography, companion chat,
         │   image description, video storyboard — each with graceful fallbacks
         ├─ Email: SMTP (nodemailer) or Resend API, configured in server env;
@@ -41,7 +40,7 @@ Express API (server.ts, served by api/index.ts on Vercel)
               ▼
         Data: Supabase `vault_data` (db_key/db_value rows) when configured,
         otherwise local db.json (atomic writes + mkdir lockfile)
-        Files: Supabase public `uploads` bucket → Firebase Storage → local ./uploads
+        Files: Supabase public `uploads` bucket (primary) → local ./uploads (fallback)
 ```
 
 Legacy/dead components removed in the stabilization pass: Spring Boot backend,
@@ -54,7 +53,7 @@ Firebase Hosting/Functions deployment config, duplicate frontend entry files.
 | API | `server.ts` (Express, TypeScript) — also serves the built SPA in production |
 | Sessions | HMAC token `payload.timestamp.signature` (`SESSION_SECRET`) |
 | Data | Supabase `vault_data` table (primary), `db.json` (local fallback/cache) |
-| Files | Supabase `uploads` bucket → Firebase Storage → local `./uploads` |
+| Files | Supabase public `uploads` bucket (primary) → local `./uploads` (fallback) |
 | Email | SMTP or Resend (server `.env` only) |
 
 ### Security model
@@ -127,7 +126,7 @@ npm run dev:frontend  # Vite only, proxies /api + /uploads to :3000
 ```
 
 Configure via `.env.local` (git-ignored) — see `.env.example` for every variable
- including `SESSION_SECRET`, Supabase, Firebase, Google Gemini, and email settings.
+ including `SESSION_SECRET`, Supabase, Google Gemini, and email settings.
 
 ## Testing & CI
 

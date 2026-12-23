@@ -20,9 +20,7 @@ process.chdir(tmpDir);
 process.env.LIFEBOOK_SKIP_AUTOSTART = "1";
 process.env.SUPABASE_URL = "https://fake-project.supabase.co";
 process.env.SUPABASE_KEY = "fake-service-key";
-delete process.env.FIREBASE_PROJECT_ID;
-delete process.env.FIREBASE_CLIENT_EMAIL;
-delete process.env.FIREBASE_PRIVATE_KEY;
+// No Firebase env to clear — auth is Supabase-only now.
 
 // Fake PostgREST table
 const vault = new Map<string, any>();

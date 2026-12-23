@@ -219,7 +219,7 @@ export const api = {
       headers: getHeaders(),
       body: JSON.stringify(data)
     });
-    if (!res.ok) throw new Error("Failed to update memory");
+    if (!res.ok) throw new Error(await responseError(res, "Failed to update memory"));
     return res.json();
   },
 
@@ -228,7 +228,7 @@ export const api = {
       method: "DELETE",
       headers: getHeaders()
     });
-    if (!res.ok) throw new Error("Failed to delete memory");
+    if (!res.ok) throw new Error(await responseError(res, "Failed to delete memory"));
   },
 
   // Timeline (Milestones)
