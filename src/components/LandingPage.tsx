@@ -42,6 +42,10 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
   const [recoverySuccessMessage, setRecoverySuccessMessage] = useState("");
   const [emailPreviewUrl, setEmailPreviewUrl] = useState<string | null>(null);
 
+  // Registration email verification
+  const [pendingRegistrationEmail, setPendingRegistrationEmail] = useState<string | null>(null);
+  const [registrationOtp, setRegistrationOtp] = useState("");
+
   const handleForgotPasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!recoveryEmail) {
@@ -120,11 +124,49 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
         if (password !== confirmPassword) {
           throw new Error("Passwords do not match.");
         }
-        const user = await api.register({ name, email, password, dob, phone });
-        onLoginSuccess(user);
+        const result = await api.register({ name, email, password, dob, phone });
+        if (result?.pending) {
+          setPendingRegistrationEmail(result.email || email);
+          setRegistrationOtp("");
+          setRecoverySuccessMessage("We sent a 6-digit verification code to your email.");
+        } else {
+          onLoginSuccess(result);
+        }
       }
     } catch (err: any) {
       setError(err.message || "An error occurred.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleConfirmRegistration = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingRegistrationEmail || !registrationOtp) {
+      setError("Enter the 6-digit verification code.");
+      return;
+    }
+    setError("");
+    setLoading(true);
+    try {
+      const user = await api.confirmRegistration(pendingRegistrationEmail, registrationOtp);
+      onLoginSuccess(user);
+    } catch (err: any) {
+      setError(err.message || "Verification failed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendRegistrationOtp = async () => {
+    if (!pendingRegistrationEmail) return;
+    setError("");
+    setLoading(true);
+    try {
+      const result = await api.resendRegistrationOtp(pendingRegistrationEmail);
+      setRecoverySuccessMessage(result.message || "Verification code sent.");
+    } catch (err: any) {
+      setError(err.message || "Could not resend code.");
     } finally {
       setLoading(false);
     }
@@ -199,6 +241,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                 ? "Family member access" 
                 : forgotPasswordMode
                   ? "Account recovery"
+                  : pendingRegistrationEmail
+                    ? "Verify your email"
                   : isLogin 
                     ? "Welcome back" 
                     : "Create your account"}
@@ -210,6 +254,8 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
                   ? isOtpStep
                     ? "Verify the 6-digit confirmation code sent to your inbox to log in."
                     : "Enter your registered email address to recover your password and login."
+                  : pendingRegistrationEmail
+                    ? `Enter the 6-digit code sent to ${pendingRegistrationEmail} to activate your account.`
                   : isLogin 
                     ? "Sign in to continue writing and exploring your life story." 
                     : "Create a private space to preserve your memoirs for future generations."}
@@ -284,6 +330,44 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
               >
                 <span>Go Back to Owner Sign In</span>
               </button>
+            </form>
+          ) : pendingRegistrationEmail ? (
+            <form id="register-verify-form" onSubmit={handleConfirmRegistration} className="space-y-4">
+              {recoverySuccessMessage && (
+                <div className="p-4 bg-[#4E7A64]/10 border border-[#4E7A64] text-[#2F6B57] rounded-[16px] text-xs font-semibold leading-relaxed">
+                  {recoverySuccessMessage}
+                </div>
+              )}
+              <div className="space-y-1">
+                <label className="text-[10px] font-bold text-[#8A8F8B] uppercase tracking-wider">6-Digit Verification Code</label>
+                <div className="relative">
+                  <span className="absolute inset-y-0 left-0 pl-3 flex items-center text-[#8A8F8B]">
+                    <Lock className="w-4 h-4" />
+                  </span>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    required
+                    value={registrationOtp}
+                    onChange={(e) => setRegistrationOtp(e.target.value)}
+                    placeholder="E.g., 123456"
+                    className="w-full pl-10 pr-4 py-2.5 bg-[#FCFBF7] border border-[#E5E5E1] rounded-[10px] text-[#1E2521] text-sm font-mono tracking-widest focus:outline-none focus:border-[#315C4A] focus:ring-1 focus:ring-[#315C4A] placeholder:font-sans placeholder:tracking-normal"
+                  />
+                </div>
+                <p className="text-[10px] text-[#8A8F8B] leading-relaxed italic">Check your inbox/spam for the code from LifeBook.</p>
+              </div>
+              <button
+                id="submit-register-verify-btn"
+                type="submit"
+                disabled={loading}
+                className="w-full py-3 mt-4 bg-[#315C4A] hover:bg-[#27493A] text-[#FCFBF7] rounded-[10px] text-sm font-medium flex items-center justify-center gap-2 cursor-pointer transition-colors disabled:opacity-50"
+              >
+                {loading ? <Loader className="w-4 h-4 animate-spin" /> : (<><span>Verify & Create Account</span><ArrowRight className="w-4 h-4" /></>)}
+              </button>
+              <div className="flex gap-4">
+                <button type="button" onClick={handleResendRegistrationOtp} className="flex-1 py-2.5 border border-[#E5E5E1] hover:bg-[#FCFBF7] bg-[#FCFBF7] text-[#1E2521] rounded-[10px] text-sm font-medium cursor-pointer transition-colors">Resend Code</button>
+                <button type="button" onClick={() => { setError(""); setRecoverySuccessMessage(""); setPendingRegistrationEmail(null); setRegistrationOtp(""); }} className="flex-1 py-2.5 border border-[#E5E5E1] hover:bg-[#FCFBF7] bg-[#FCFBF7] text-[#1E2521] rounded-[10px] text-sm font-medium cursor-pointer transition-colors">Back</button>
+              </div>
             </form>
           ) : forgotPasswordMode ? (
             <>

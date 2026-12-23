@@ -297,11 +297,11 @@ function isRealSupabaseConfig(): boolean {
   return !/your-project|your-service|change-me|example/i.test(`${SUPABASE_URL_ENV} ${SUPABASE_KEY_ENV}`);
 }
 
-async function supabaseAdminCreateUser(email: string, password: string, userMetadata: Record<string, string>) {
+async function supabaseAdminCreateUser(email: string, password: string, userMetadata: Record<string, string>, emailConfirm = true) {
   const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users`, {
     method: "POST",
     headers: supabaseHeaders({ "Content-Type": "application/json" }),
-    body: JSON.stringify({ email, password, email_confirm: true, user_metadata: userMetadata }),
+    body: JSON.stringify({ email, password, email_confirm: emailConfirm, user_metadata: userMetadata }),
   });
   if (!res.ok) {
     const err: any = new Error(`Supabase admin create failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
@@ -309,6 +309,15 @@ async function supabaseAdminCreateUser(email: string, password: string, userMeta
     throw err;
   }
   return res.json();
+}
+
+async function supabaseAdminConfirmEmail(uid: string) {
+  const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
+    method: "PUT",
+    headers: supabaseHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ email_confirm: true }),
+  });
+  if (!res.ok) throw new Error(`Supabase admin confirm failed (${res.status})`);
 }
 
 async function supabaseAdminSetPassword(uid: string, password: string) {
@@ -1017,6 +1026,8 @@ function safeUrlForEmail(value: any): string {
   return /^(https?:\/\/|\/)/i.test(s) ? s : "#";
 }
 
+const LIFBOOK_FROM = '"LifeBook" <lifebooklegacy@gmail.com>';
+
 // Core Email Dispatch helper (Nodemailer SMTP & Resend API)
 async function sendEmail({
   to,
@@ -1041,12 +1052,10 @@ async function sendEmail({
   const smtpPort = parseInt(config?.smtpPort || process.env.SMTP_PORT || "587", 10);
   const smtpUser = config?.smtpUser || process.env.SMTP_USER || "";
   const smtpPass = config?.smtpPass || process.env.SMTP_PASS || "";
-  // Prefer the authenticated Gmail account as sender: providers (notably
-  // Gmail) reject or rewrite a From address that isn't the login account.
-  const smtpFrom = config?.smtpFrom || smtpUser || process.env.SMTP_FROM || '"LifeBook" <no-reply@lifebook.com>';
+  const smtpFrom = LIFBOOK_FROM;
 
   const resendApiKey = config?.resendApiKey || process.env.RESEND_API_KEY || "";
-  const resendFrom = formatFrom(fromName, config?.resendFrom || process.env.RESEND_FROM || "onboarding@resend.dev");
+  const resendFrom = formatFrom(fromName, LIFBOOK_FROM);
   const smtpFromFinal = formatFrom(fromName, smtpFrom);
 
   console.log(`[Email Service] Initiating dispatch sequence to recipient: ${to}...`);
@@ -1122,7 +1131,7 @@ async function sendEmail({
       });
 
       const info = await transporter.sendMail({
-        from: '"LifeBook Legacy Suite (Test)" <no-reply@lifebook.com>',
+        from: LIFBOOK_FROM,
         to,
         subject,
         text: text || html.replace(/<[^>]*>/g, ""),
@@ -1150,6 +1159,26 @@ async function sendEmail({
 // Each new recovery email resets it; 5 wrong codes within the 15-minute OTP
 // validity window locks verification until a new code is requested.
 const OTP_MAX_ATTEMPTS = 5;
+const REGISTER_OTP_MAX_ATTEMPTS = 5;
+
+function registrationOtpEmail(name: string, otp: string) {
+  return `
+    <div style="font-family: 'Georgia', 'Times New Roman', serif; max-width: 600px; margin: 0 auto; padding: 32px; border: 1px solid #E5E5E1; background-color: #FAF9F6; color: #1A1A1A; line-height: 1.6;">
+      <h2 style="font-style: italic; border-bottom: 2px solid #1A1A1A; padding-bottom: 12px; margin-top: 0; font-weight: normal; font-size: 24px;">LifeBook</h2>
+      <p>Hello <strong>${escapeHtml(name || "there")}</strong>,</p>
+      <p>Use this code to verify your email and finish creating your LifeBook account.</p>
+      <div style="text-align: center; margin: 32px 0;">
+        <div style="display: inline-block; font-size: 32px; font-family: monospace; font-weight: bold; letter-spacing: 6px; padding: 12px 32px; border: 1.5px dashed #1A1A1A; background-color: #FFF;">
+          ${otp}
+        </div>
+        <p style="margin: 8px 0 0 0; font-size: 11px; font-family: sans-serif; color: #666; font-style: italic;">This code is valid for 15 minutes.</p>
+      </div>
+      <p style="font-size: 12px; font-family: sans-serif; color: #666; border-top: 1px solid #E5E5E1; padding-top: 20px; margin-top: 32px;">
+        If you did not create this account, you can ignore this email.
+      </p>
+    </div>
+  `;
+}
 
 // Send local in-app notification helper
 function addNotification(userId: string, title: string, message: string, db?: any) {
@@ -1188,81 +1217,172 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
   }
 
   try {
-    // Enumerability guard: respond with the same success body shape (no
-    // token/legacyKey) but HTTP 402, so an attacker can't confirm which emails
-    // exist (same indistinguishability guarantee as login/forgot-password).
     const db = readDb();
-    if (db.users.some((u: any) => u.email.toLowerCase() === String(email).toLowerCase())) {
-      return res.status(402).json({
-        id: "",
-        name: "",
-        email: "",
-        dob: "",
-        phone: "",
-        legacyCompletion: 0,
-        profilePhoto: "",
-        legacyKey: "",
-        createdAt: ""
-      });
+    const normalizedEmail = String(email).toLowerCase();
+    if (db.users.some((u: any) => u.email.toLowerCase() === normalizedEmail)) {
+      return res.status(202).json({ pending: true, email: normalizedEmail, message: "A verification code has been sent to your email." });
     }
 
-    // Supabase Auth is the primary identity provider when configured
-    // (.env.example contract); otherwise fall back to a local identity.
-    let userId = `local_${crypto.randomUUID()}`;
-    let supabaseUid: string | null = null;
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpExpiry = Date.now() + 15 * 60 * 1000;
+    if (!db.pendingRegistrations) db.pendingRegistrations = [];
+    db.pendingRegistrations = db.pendingRegistrations.filter((p: any) => p.email !== normalizedEmail && p.otpExpiry > Date.now());
+
+    let pendingSupabaseUid: string | null = null;
     if (isRealSupabaseConfig()) {
-      // Primary path: provision the identity in Supabase Auth and key the
-      // local profile to its uid.
       try {
-        const created = await supabaseAdminCreateUser(String(email), String(password), { name, dob, phone: phone || "" });
-        if (created?.id) {
-          userId = String(created.id);
-          supabaseUid = userId;
-        }
+        const created = await supabaseAdminCreateUser(normalizedEmail, String(password), { name: String(name).trim(), dob, phone: phone || "" }, false);
+        if (created?.id) pendingSupabaseUid = String(created.id);
       } catch (err: any) {
         if (err?.status === 422 || /already.*(exist|register)/i.test(String(err?.message || ""))) {
           return res.status(400).json({ error: "Email is already registered" });
         }
-        // Transient provider failure: fall through to a local identity.
-        console.warn("[Auth] Supabase provisioning failed; creating local identity:", err?.message);
+        console.warn("[Auth] Supabase pending registration failed; will use local identity on confirm:", err?.message);
       }
     }
-    const legacyKey = generateLegacyKey(dob, legacyKeysInUse(db));
-    
-    // Store additional user data in local DB
-    const newUser = {
-      id: userId,
-      name,
-      email,
+
+    db.pendingRegistrations.push({
+      id: `preg_${crypto.randomUUID()}`,
+      name: String(name).trim(),
+      email: normalizedEmail,
       password: hashPassword(password),
       dob,
       phone: phone || "",
-      profilePhoto: "",
-      legacyKey,
-      ...(supabaseUid ? { supabaseUid } : {}),
+      ...(pendingSupabaseUid ? { supabaseUid: pendingSupabaseUid } : {}),
+      otp,
+      otpExpiry,
+      otpAttempts: 0,
       createdAt: new Date().toISOString()
-    };
-
-    db.users.push(newUser);
-    addNotification(userId, "Welcome to LifeBook!", `Hello ${name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${legacyKey} with your descendants.`, db);
+    });
     await writeDb(db);
 
-    res.status(201).json({
-      id: generateToken(userId),
-      name,
-      email,
-      dob,
-      phone: newUser.phone,
-      hasPassword: true,
-      legacyCompletion: 0,
-      profilePhoto: "",
-      legacyKey,
-      createdAt: newUser.createdAt
+    try {
+      await sendEmail({
+        to: normalizedEmail,
+        subject: "LifeBook - Verify your email",
+        html: registrationOtpEmail(String(name), otp),
+        config: { smtpFrom: LIFBOOK_FROM, resendFrom: LIFBOOK_FROM },
+      });
+    } catch (emailErr: any) {
+      console.error("[Auth] Failed to send registration OTP:", emailErr);
+      db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+      await writeDb(db);
+      return res.status(503).json({ error: "Could not send verification email. Please try again." });
+    }
+
+    res.status(202).json({
+      pending: true,
+      email: normalizedEmail,
+      message: "A verification code has been sent to your email."
     });
   } catch (error: any) {
     console.error("[Auth] Registration error:", error);
     return res.status(500).json({ error: `Registration failed: ${error.message}` });
   }
+});
+
+app.post("/api/auth/register/confirm", authRateLimiter, async (req, res) => {
+  const { email, otp } = req.body;
+  if (!email || !otp) return res.status(400).json({ error: "Email and verification code are required." });
+  const normalizedEmail = String(email).toLowerCase();
+  const db = readDb();
+  const pending = (db.pendingRegistrations || []).find((p: any) => p.email === normalizedEmail);
+  if (!pending) return res.status(400).json({ error: "Invalid or expired verification code. Please register again." });
+  if ((pending.otpAttempts || 0) >= REGISTER_OTP_MAX_ATTEMPTS) {
+    db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+    await writeDb(db);
+    return res.status(429).json({ error: "Too many incorrect codes. Please register again." });
+  }
+  const otpStr = typeof otp === "string" ? otp.trim() : "";
+  const otpOk = !!(pending.otp && otpStr && safeEqual(String(pending.otp), otpStr));
+  if (!otpOk) {
+    pending.otpAttempts = (pending.otpAttempts || 0) + 1;
+    await writeDb(db);
+    const locked = pending.otpAttempts >= REGISTER_OTP_MAX_ATTEMPTS;
+    if (locked) db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+    if (locked) await writeDb(db);
+    return res.status(400).json({ error: locked ? "Too many incorrect codes. Please register again." : "Invalid verification code." });
+  }
+  if (!pending.otpExpiry || pending.otpExpiry < Date.now()) {
+    db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+    await writeDb(db);
+    return res.status(400).json({ error: "This verification code has expired. Please register again." });
+  }
+  if (db.users.some((u: any) => u.email.toLowerCase() === normalizedEmail)) {
+    db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+    await writeDb(db);
+    return res.status(400).json({ error: "Email is already registered" });
+  }
+
+  let userId = pending.supabaseUid || `local_${crypto.randomUUID()}`;
+  let supabaseUid: string | null = pending.supabaseUid || null;
+  if (isRealSupabaseConfig() && supabaseUid) {
+    try {
+      await supabaseAdminConfirmEmail(supabaseUid);
+    } catch (err: any) {
+      console.warn("[Auth] Supabase confirm failed:", err?.message);
+    }
+  } else if (isRealSupabaseConfig() && !supabaseUid) {
+    // fallback: no pre-created supabase user; local-only account
+  }
+
+  const legacyKey = generateLegacyKey(pending.dob, legacyKeysInUse(db));
+  const newUser = {
+    id: userId,
+    name: pending.name,
+    email: pending.email,
+    password: pending.password,
+    dob: pending.dob,
+    phone: pending.phone || "",
+    profilePhoto: "",
+    legacyKey,
+    ...(supabaseUid ? { supabaseUid } : {}),
+    createdAt: new Date().toISOString()
+  };
+  db.users.push(newUser);
+  db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
+  addNotification(userId, "Welcome to LifeBook!", `Hello ${pending.name}, welcome to your digital legacy space. Start logging memories, creating your biography, and sharing your custom Legacy Key: ${legacyKey} with your descendants.`, db);
+  await writeDb(db);
+
+  res.status(201).json({
+    id: generateToken(userId),
+    name: newUser.name,
+    email: newUser.email,
+    dob: newUser.dob,
+    phone: newUser.phone,
+    hasPassword: true,
+    legacyCompletion: 0,
+    profilePhoto: "",
+    legacyKey,
+    createdAt: newUser.createdAt
+  });
+});
+
+app.post("/api/auth/register/resend", authRateLimiter, async (req, res) => {
+  const { email } = req.body;
+  if (!email) return res.status(400).json({ error: "Email is required" });
+  const normalizedEmail = String(email).toLowerCase();
+  const db = readDb();
+  const pending = (db.pendingRegistrations || []).find((p: any) => p.email === normalizedEmail);
+  if (!pending) {
+    return res.status(200).json({ success: true, message: "If a pending registration exists, a new code was sent." });
+  }
+  const otp = String(crypto.randomInt(100000, 1000000));
+  pending.otp = otp;
+  pending.otpExpiry = Date.now() + 15 * 60 * 1000;
+  pending.otpAttempts = 0;
+  await writeDb(db);
+  try {
+    await sendEmail({
+      to: normalizedEmail,
+      subject: "LifeBook - Verify your email",
+      html: registrationOtpEmail(pending.name, otp),
+      config: { smtpFrom: LIFBOOK_FROM, resendFrom: LIFBOOK_FROM },
+    });
+  } catch (err: any) {
+    console.error("[Auth] Failed to resend registration OTP:", err);
+  }
+  res.status(200).json({ success: true, message: "If a pending registration exists, a new code was sent." });
 });
 
 app.post("/api/auth/login", authRateLimiter, async (req, res) => {

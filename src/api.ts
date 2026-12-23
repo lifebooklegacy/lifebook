@@ -71,7 +71,7 @@ export const api = {
     return localStorage.getItem("lifebook_userId");
   },
 
-  async register(data: any): Promise<User> {
+  async register(data: any): Promise<any> {
     const res = await fetch(`${API_BASE}/api/auth/register`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -80,9 +80,35 @@ export const api = {
     if (!res.ok) {
       throw new Error(await responseError(res, "Registration failed"));
     }
+    const result = await res.json();
+    if (result?.id && !result?.pending) this.setSession(result.id);
+    return result;
+  },
+
+  async confirmRegistration(email: string, otp: string): Promise<User> {
+    const res = await fetch(`${API_BASE}/api/auth/register/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, otp })
+    });
+    if (!res.ok) {
+      throw new Error(await responseError(res, "Email verification failed"));
+    }
     const user = await res.json();
     this.setSession(user.id);
     return user;
+  },
+
+  async resendRegistrationOtp(email: string): Promise<{ success: boolean; message: string }> {
+    const res = await fetch(`${API_BASE}/api/auth/register/resend`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    if (!res.ok) {
+      throw new Error(await responseError(res, "Could not resend verification code"));
+    }
+    return res.json();
   },
 
   async login(data: any): Promise<User> {

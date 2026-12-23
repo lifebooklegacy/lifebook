@@ -60,15 +60,22 @@ async function registerUser(name: string, email: string, role?: string): Promise
     password: "Sup3rSecret!",
     dob: "1990-01-01",
   });
-  assert.strictEqual(reg.status, 201, `register failed: ${JSON.stringify(reg.body)}`);
+  assert.strictEqual(reg.status, 202, `register failed: ${JSON.stringify(reg.body)}`);
+  const dbPath = process.env.LIFEBOOK_DB_PATH as string;
+  const db = JSON.parse(fs.readFileSync(dbPath, "utf-8"));
+  const pending = (db.pendingRegistrations || []).find((p: any) => p.email === email.toLowerCase());
+  assert.ok(pending?.otp, "registration OTP should be persisted");
+  resetAuthRateLimiter();
+  const confirm = await call("POST", "/api/auth/register/confirm", { email, otp: pending.otp });
+  assert.strictEqual(confirm.status, 201, `confirm failed: ${JSON.stringify(confirm.body)}`);
   if (role) {
     // Grant role directly in the db file (self-service endpoint blocks "admin")
-    const dbPath = process.env.LIFEBOOK_DB_PATH as string;
-    const db = JSON.parse(fs.readFileSync(dbPath, "utf-8"));
-    const user = db.users.find((u: any) => u.email === email);
+    const db2 = JSON.parse(fs.readFileSync(dbPath, "utf-8"));
+    const user = db2.users.find((u: any) => u.email === email);
     user.role = role;
-    fs.writeFileSync(dbPath, JSON.stringify(db, null, 2));
+    fs.writeFileSync(dbPath, JSON.stringify(db2, null, 2));
   }
+  resetAuthRateLimiter();
   const login = await call("POST", "/api/auth/login", { email, password: "Sup3rSecret!" });
   assert.strictEqual(login.status, 200, `login failed: ${JSON.stringify(login.body)}`);
   return login.body.id; // signed session token
@@ -186,10 +193,9 @@ await check("duplicate-email registration does not leak existence", async () => 
   const res = await call("POST", "/api/auth/register", {
     name: "Second Comma", email: "dup@example.com", password: "GoodPass1", dob: "1990-01-01",
   });
-  // Same shape as success, no legacyKey/token for the existing account
-  assert.strictEqual(res.status, 402);
-  assert.strictEqual(res.body.legacyKey, "");
-  assert.strictEqual(res.body.email, "");
+  assert.strictEqual(res.status, 202);
+  assert.strictEqual(res.body.pending, true);
+  assert.strictEqual(res.body.email, "dup@example.com");
 });
 
 await check("login failure is generic for unknown user and wrong password", async () => {
