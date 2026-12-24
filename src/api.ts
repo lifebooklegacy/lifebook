@@ -200,17 +200,6 @@ export const api = {
     return res.json();
   },
 
-  async deliverMessageInstantly(id: string): Promise<LegacyMessage> {
-    const res = await fetch(`${API_BASE}/api/messages/${id}/deliver`, {
-      method: "POST",
-      headers: getHeaders()
-    });
-    if (!res.ok) {
-      throw new Error(await responseError(res, "Instant delivery failed"));
-    }
-    return res.json();
-  },
-
   // Stats
   async getDashboardStats(): Promise<DashboardStats> {
     const res = await fetch(`${API_BASE}/api/dashboard/stats`, {

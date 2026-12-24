@@ -311,6 +311,14 @@ async function supabaseAdminCreateUser(email: string, password: string, userMeta
   return res.json();
 }
 
+async function supabaseAdminDeleteUser(uid: string) {
+  const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
+    method: "DELETE",
+    headers: supabaseHeaders(),
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Supabase admin delete failed (${res.status})`);
+}
+
 async function supabaseAdminConfirmEmail(uid: string) {
   const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
     method: "PUT",
@@ -473,21 +481,26 @@ let schedulerRunning = false;
 
 app.use(async (req, res, next) => {
   // Only apply to /api/ routes
-  if (isVercel && req.path.startsWith("/api/")) {
-    try {
-      await downloadDbFromSupabase();
-    } catch (err) {
-      console.error("[Supabase DB] Middleware download error:", err);
+  if (req.path.startsWith("/api/")) {
+    if (isVercel) {
+      try {
+        await downloadDbFromSupabase();
+      } catch (err) {
+        console.error("[Supabase DB] Middleware download error:", err);
+      }
     }
 
-    // Trigger scheduled message check in background (guarded against overlap)
+    // Trigger scheduled message check in background (guarded against overlap).
+    // Runs on every deployment, not just Vercel: on Cloud Run the 10s timer
+    // pauses while the instance is idle, so due capsules would never send
+    // until someone happened to make a request.
     const now = Date.now();
     if (!schedulerRunning && now - lastSchedulerCheckTime > SCHEDULER_CHECK_INTERVAL_MS) {
       lastSchedulerCheckTime = now;
       schedulerRunning = true;
       checkAndDeliverScheduledMessages()
         .catch(err => {
-          console.error("[Firestore DB] Background scheduler error:", err);
+          console.error("[Scheduler] Background scheduler error:", err);
         })
         .finally(() => { schedulerRunning = false; });
     }
@@ -1277,6 +1290,9 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
       });
     } catch (emailErr: any) {
       console.error("[Auth] Failed to send registration OTP:", emailErr);
+      if (pendingSupabaseUid) {
+        try { await supabaseAdminDeleteUser(pendingSupabaseUid); } catch (cleanupErr: any) { console.warn("[Auth] Supabase pending user cleanup failed:", cleanupErr?.message); }
+      }
       db.pendingRegistrations = (db.pendingRegistrations || []).filter((p: any) => p.email !== normalizedEmail);
       await writeDb(db);
       return res.status(503).json({ error: "Could not send verification email. Please try again." });
@@ -1393,6 +1409,7 @@ app.post("/api/auth/register/resend", authRateLimiter, async (req, res) => {
     });
   } catch (err: any) {
     console.error("[Auth] Failed to resend registration OTP:", err);
+    return res.status(503).json({ error: "Could not send verification email. Please try again." });
   }
   res.status(200).json({ success: true, message: "If a pending registration exists, a new code was sent." });
 });
@@ -3559,13 +3576,10 @@ async function checkAndDeliverScheduledMessages() {
 
     for (const msg of db.messages) {
       if (msg.status === "scheduled" || msg.status === "failed") {
-        // Bound retries on failed capsules so invalid SMTP creds or permanent
-        // errors don't hammer the mail server every 10 seconds forever.
-        if (msg.status === "failed") {
-          const retries = msg.retryCount ?? 0;
-          if (retries >= 3) continue;
-          if (msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
-        }
+        // Back off failed sends (so bad SMTP creds don't hammer the mail
+        // server), but never stop retrying for good: once the credential or
+        // outage is fixed, stranded capsules must deliver on their own.
+        if (msg.status === "failed" && msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
         let shouldDeliver = false;
         let targetDateTime: Date | null = null;
 
@@ -3690,12 +3704,10 @@ async function checkAndDeliverScheduledMessages() {
             updated = true;
             console.log(`[Scheduler] Automatically delivered scheduled message ID: ${msg.id} successfully!`);
           } catch (sendErr: any) {
-            const isAuthError = sendErr?.code === "EAUTH" || sendErr?.responseCode === 535;
-            const nextRetries = isAuthError ? 3 : (msg.retryCount ?? 0) + 1;
+            const nextRetries = (msg.retryCount ?? 0) + 1;
             msg.retryCount = nextRetries;
-            msg.nextRetryAt = nextRetries < 3
-              ? new Date(Date.now() + 60_000 * Math.pow(2, nextRetries - 1)).toISOString()
-              : undefined;
+            // 1m, 2m, 4m, ... capped at 1h: cheap retries early, quiet after.
+            msg.nextRetryAt = new Date(Date.now() + Math.min(60_000 * Math.pow(2, nextRetries - 1), 3_600_000)).toISOString();
             console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}: ${sendErr?.message || sendErr}`);
             const failureMessage = sendErr.message || "Unknown SMTP/Resend delivery error";
             // Deduplicate: a past-due failed capsule is retried every scheduler
@@ -3720,7 +3732,7 @@ async function checkAndDeliverScheduledMessages() {
     }
 
     if (updated) {
-      writeDb(db);
+      await writeDb(db);
     }
   } catch (err) {
     console.error("[Scheduler] Error in checkAndDeliverScheduledMessages background loop:", err);
@@ -4979,3 +4991,5 @@ export default app;
 export { readDb, writeDb, downloadDbFromSupabase };
 // Exposed for the vault-encryption self-check (test/vault-crypto-check.ts)
 export { sealVaultValue, openVaultValue, vaultEncryptionEnabled };
+// Exposed for the scheduled-delivery self-check (test/message-capsule-check.ts)
+export { checkAndDeliverScheduledMessages };

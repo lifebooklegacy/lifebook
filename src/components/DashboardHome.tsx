@@ -14,8 +14,6 @@ import {
   ArrowUpRight,
   HelpCircle,
 } from "lucide-react";
-import StorageBanner from "./StorageBanner";
-import { MONETIZATION_ENABLED } from "../config";
 
 interface DashboardHomeProps {
   stats: DashboardStats;
@@ -129,19 +127,6 @@ export default function DashboardHome({
 
   return (
     <div id="dashboard-home" className="space-y-6 max-w-7xl mx-auto pb-8">
-      {/* Storage Banner (only shown when monetization enabled) */}
-      {!guestMode && MONETIZATION_ENABLED && (
-        <motion.div variants={fadeUp} initial="hidden" animate="visible" custom={0}>
-          <StorageBanner
-            planTier={user.planTier || "Free"}
-            storageUsedGB={storageUsedGB}
-            storageLimitGB={storageLimitGB}
-            onLearnMore={() => onNavigate("plans")}
-            onUpgradeStorage={() => onNavigate("plans")}
-          />
-        </motion.div>
-      )}
-
       {/* Hero Welcome Banner */}
       <motion.section
         id="dashboard-hero"

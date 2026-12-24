@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>LifeBook — AATA CHUSTAVA 3D Issue Map</title>
+<style>
+  :root { --bg:#0b1020; --panel:#131a30cc; --line:#2a3352; --text:#e6ebff; --dim:#8b96b8;
+          --high:#ff5252; --med:#ffb300; --low:#64b5f6; --rc:#ffd740; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text);
+              font:13px/1.45 "Segoe UI",system-ui,sans-serif; overflow:hidden; }
+  #g { position:absolute; inset:0; }
+  header { position:absolute; top:0; left:0; right:0; z-index:5; padding:10px 14px;
+           background:linear-gradient(180deg,#0b1020ee,#0b102000); pointer-events:none; }
+  header h1 { margin:0; font-size:16px; letter-spacing:.4px; }
+  header .sub { color:var(--dim); font-size:12px; margin-top:2px; }
+  #stats { position:absolute; top:52px; left:14px; z-index:5; display:flex; gap:6px; flex-wrap:wrap; }
+  .chip { padding:3px 9px; border-radius:999px; background:var(--panel); border:1px solid var(--line);
+          font-size:12px; cursor:pointer; user-select:none; pointer-events:auto; }
+  .chip.on { outline:2px solid #7f9cff; }
+  .chip .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; vertical-align:1px; }
+  #tools { position:absolute; bottom:14px; left:14px; z-index:5; display:flex; gap:8px; align-items:center; }
+  #tools input { background:var(--panel); border:1px solid var(--line); color:var(--text);
+                 border-radius:8px; padding:7px 10px; width:220px; outline:none; }
+  #tools button { background:var(--panel); border:1px solid var(--line); color:var(--text);
+                  border-radius:8px; padding:7px 11px; cursor:pointer; }
+  #tools button:hover { border-color:#7f9cff; }
+  #legend { position:absolute; bottom:14px; right:14px; z-index:5; background:var(--panel);
+            border:1px solid var(--line); border-radius:10px; padding:9px 12px; font-size:12px; color:var(--dim); }
+  #legend b { color:var(--text); }
+  #legend .row { margin:3px 0; }
+  #legend i { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; }
+  #panel { position:absolute; top:0; right:0; width:360px; height:100%; z-index:6;
+           background:#101733f2; border-left:1px solid var(--line); transform:translateX(100%);
+           transition:transform .22s ease; overflow-y:auto; padding:16px 16px 40px; }
+  #panel.open { transform:none; }
+  #panel .x { float:right; cursor:pointer; color:var(--dim); font-size:18px; line-height:1; }
+  #panel h2 { margin:4px 0 2px; font-size:15px; }
+  #panel .sev { display:inline-block; padding:2px 8px; border-radius:999px; font-size:11px;
+                font-weight:700; letter-spacing:.5px; color:#0b1020; }
+  #panel .meta { color:var(--dim); font-size:12px; margin:6px 0 10px; }
+  #panel .sec { margin:12px 0; }
+  #panel .sec b { display:block; color:#9fb4ff; font-size:11px; text-transform:uppercase;
+                  letter-spacing:.8px; margin-bottom:3px; }
+  #panel .sec div { white-space:pre-wrap; }
+  #panel .jump { display:inline-block; margin:3px 4px 0 0; padding:3px 8px; border-radius:8px;
+                 background:#1b2447; border:1px solid var(--line); cursor:pointer; font-size:12px; }
+  #panel .jump:hover { border-color:#7f9cff; }
+  #cdn-error { position:absolute; inset:auto 0 40% 0; text-align:center; color:var(--high);
+               z-index:7; display:none; padding:0 30px; }
+  #cdn-error.show { display:block; }
+  .hint { position:absolute; top:52px; right:14px; z-index:5; color:var(--dim); font-size:12px;
+          background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px 9px; }
+</style>
+</head>
+<body>
+<div id="g"></div>
+<header>
+  <h1>LifeBook — AATA CHUSTAVA 3D Issue Map</h1>
+  <div class="sub">Deep run · 27 verified findings · 4 root causes · node = file / finding / root cause · click a node to pinpoint</div>
+</header>
+<div id="stats"></div>
+<div class="hint">drag = rotate · scroll = zoom · click node = details</div>
+<div id="tools">
+  <input id="q" type="search" placeholder="filter: id, file, severity…" />
+  <button id="reset">Reset view</button>
+</div>
+<div id="legend">
+  <div class="row"><b>Nodes</b></div>
+  <div class="row"><i style="background:#4dd0e1"></i>file (server)</div>
+  <div class="row"><i style="background:#81c784"></i>file (frontend)</div>
+  <div class="row"><i style="background:#ba68c8"></i>file (test/CI)</div>
+  <div class="row"><i style="background:#90a4ae"></i>file (config/deploy)</div>
+  <div class="row"><i style="background:#ff5252"></i>finding HIGH</div>
+  <div class="row"><i style="background:#ffb300"></i>finding MEDIUM</div>
+  <div class="row"><i style="background:#64b5f6"></i>finding LOW</div>
+  <div class="row"><i style="background:#ffd740"></i>root cause</div>
+</div>
+<div id="panel"><span class="x" onclick="closePanel()">&times;</span><div id="panel-body"></div></div>
+<div id="cdn-error"><h2>3D library failed to load (CDN unreachable)</h2>
+<p>Open this file with internet access, or vendor <code>3d-force-graph.min.js</code> next to it.</p></div>
+
+<script type="application/json" id="graph-data">
+{
+  "nodes": [
+    {"id":"server.ts","label":"server.ts (4434 ln)","kind":"file","layer":"server","note":"Express monolith: 79 routes, auth, db, AI, email"},
+    {"id":"server.js","label":"server.js (3708 ln)","kind":"file","layer":"server","note":"STALE twin — served by Netlify in production"},
+    {"id":"netlify-fn","label":"netlify/functions/server.js","kind":"file","layer":"deploy","note":"imports ../../server.js (line 3)"},
+    {"id":"api-index","label":"api/index.ts","kind":"file","layer":"deploy","note":"Vercel entry: exports server.ts app"},
+    {"id":"razorpay","label":"server/razorpay.ts","kind":"file","layer":"server","note":"orders + signature verify (no webhook route consumer)"},
+    {"id":"auto-pipe","label":"server/autobiography-pipeline.ts","kind":"file","layer":"server","note":"source-grounded generation"},
+    {"id":"gemini-adapter","label":"server/gemini-adapter.ts","kind":"file","layer":"server","note":"Gemini REST adapter"},
+    {"id":"db-backup","label":"server/db-backup.ts","kind":"file","layer":"server","note":"6h vault snapshots"},
+    {"id":"main-tsx","label":"src/main.tsx","kind":"file","layer":"ui","note":"SPA bootstrap"},
+    {"id":"app-tsx","label":"src/App.tsx (616 ln)","kind":"file","layer":"ui","note":"routing + session state"},
+    {"id":"api-ts","label":"src/api.ts (826 ln)","kind":"file","layer":"ui","note":"fetch layer; Bearer token from localStorage"},
+    {"id":"companion","label":"src/components/LegacyCompanion.tsx","kind":"file","layer":"ui","note":"consumes .usage field the API never returns"},
+    {"id":"t-limit","label":"test/companion-limit-check.ts","kind":"file","layer":"test","note":"asserts usage + 429 — feature absent in server.ts"},
+    {"id":"t-supauth","label":"test/supabase-auth-check.ts","kind":"file","layer":"test","note":"asserts GoTrue admin create — never called"},
+    {"id":"t-capsule","label":"test/message-capsule-check.ts","kind":"file","layer":"test","note":"line 146 trips CI secret scan"},
+    {"id":"scan","label":"scripts/scan-secrets.cjs","kind":"file","layer":"test","note":"CI secret gate (exit 1 on working tree)"},
+    {"id":"test-ts","label":"scripts/test-ts.cjs","kind":"file","layer":"test","note":"suite runner: 14 steps, 2 failing"},
+    {"id":"pkg","label":"package.json","kind":"file","layer":"config","note":"scripts; unused serverless-http dep"},
+    {"id":"tsconfig","label":"tsconfig.json","kind":"file","layer":"config","note":"no \"strict\" flag"},
+    {"id":"netlify-toml","label":"netlify.toml","kind":"file","layer":"deploy","note":"/api/* -> .netlify/functions/server"},
+    {"id":"vercel-json","label":"vercel.json","kind":"file","layer":"deploy","note":"/api/* -> /api/index.ts"},
+    {"id":"env-example","label":".env.example","kind":"file","layer":"config","note":"documents GoTrue proxy, companion limit, webhook — no code"},
+    {"id":"ci","label":".github/workflows/ci.yml","kind":"file","layer":"test","note":"scan + tsc + suite + build"},
+    {"id":"readme","label":"README.md","kind":"file","layer":"config","note":"architecture doc; overclaims features"},
+    {"id":"dbjson","label":"db.json (vault)","kind":"file","layer":"storage","note":"whole-DB read/parse per request; Supabase mirror"},
+
+    {"id":"VIKRAM-001","kind":"finding","sev":"HIGH","file":"netlify/functions/server.js","fileId":"netlify-fn","line":3,
+     "title":"Netlify production serves stale server.js backend",
+     "mechanism":"Netlify fn imports ../../server.js; nothing regenerates it from server.ts (no build script references it). server.ts gained routes + security fixes that never reached server.js.",
+     "impact":"Netlify prod lacks /api/subscription/create-order and /api/subscription/verify (route-set diff); role endpoint blocks only exact \"admin\" (no allowlist, server.js:2841); no GUEST_BLOCKED_PREFIXES; emailConfig never purged there. Two production backends with different security posture.",
+     "fix":"Generate server.js from server.ts in the Netlify build (esbuild/tsx transpile) or point the function at server.ts, then add a CI drift check (compare route sets).",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC1"},
+    {"id":"SALAAR-001","kind":"finding","sev":"HIGH","file":"server.ts","fileId":"server.ts","line":3325,
+     "title":"Payment verify trusts client-supplied planName",
+     "mechanism":"create-order (3295) and verify (3325) both read planName from the body; verifyPaymentSignature covers only order_id|payment_id (server/razorpay.ts:49). No server-side order lookup binds plan to order.",
+     "impact":"Pay for the cheapest plan, call verify with \"Yearly Plan\" → ₹499 tier + storage granted for a ₹49 payment. Idempotency (3360) does not stop the first grant.",
+     "fix":"Fetch the order server-side (notes already carry planName) and require body planName === order.notes.planName before granting, or sign the plan into the receipt at creation.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC1"},
+    {"id":"SALAAR-002","kind":"finding","sev":"HIGH","file":"test/companion-limit-check.ts","fileId":"t-limit","line":81,
+     "title":"npm test red: two documented features never implemented",
+     "mechanism":"companion-limit-check expects GET /api/chat/preferences → body.usage and a 429 on 3rd chat; supabase-auth-check expects register to POST auth/v1/admin/users. git -S shows both strings never existed in server.ts in any of the 8 commits — tests/docs/UI were committed (e62903b) ahead of implementation.",
+     "impact":"scripts/test-ts.cjs exits 1 (2 of 14 steps) → CI red on every push since e62903b. Companion monthly quota never enforced (free AI usage); Supabase Auth identities never provisioned despite .env.example claims.",
+     "fix":"Either implement both features (usage field + enforcement; GoTrue admin provisioning on register/password change) or delete/rewrite the two tests plus matching docs and UI badge.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC2"},
+    {"id":"VIKRAM-002","kind":"finding","sev":"HIGH","file":"test/message-capsule-check.ts","fileId":"t-capsule","line":146,
+     "title":"Working tree fails CI secret-scan gate",
+     "mechanism":"SMTP_PASS literal trips scripts/scan-secrets.cjs SMTP-password pattern (12 chars against smtp.example.test host — placeholder-like, realness NEEDS_HUMAN). Scan exits 1; HEAD commit scans clean.",
+     "impact":"Next push fails the CI 'Secret scan' step. If the value is ever a real app password, it is committed to history.",
+     "fix":"Replace with a placeholder the scanner allows (prefix 'example'/'placeholder') or read from env; if it could be a real Gmail app password, rotate it.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-003","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":595,
+     "title":"Guest view-only tokens can read all owner data",
+     "mechanism":"GUEST_BLOCKED_PREFIXES is a 6-entry blocklist (billing, subscription, admin, legacy-key, settings/account, settings/password) but the comment promises a family-shared allowlist. All other GETs pass for guest tokens.",
+     "impact":"Family guest can read private memories, timeline, documents, legacy messages, chat transcripts, stories, search results, and email-config GET — beyond 'view family-shared content'.",
+     "fix":"Replace blocklist with an explicit allowlist of family-shared paths (family, published autobiography, shared memories) or scope guest reads to family collections only.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC4"},
+    {"id":"SALAAR-003","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":371,
+     "title":"email-config routes silently dead: writeDb purges what PUT persists",
+     "mechanism":"writeDb (371) deletes u.emailConfig from every user on every write ('retired feature heal'), while PUT /api/settings/email-config (2879) stores it and returns {success:true}, and GET (2860) then returns defaults.",
+     "impact":"Operator configures SMTP/Resend → API says saved → test-send always 'not configured'. Silent feature death with lying success responses; also means stored SMTP secrets would never persist (good) while routes remain (bad).",
+     "fix":"Remove the dead GET/PUT/test routes (and their UI), or stop purging and encrypt secrets at rest. One source of truth.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC2"},
+    {"id":"SALAAR-004","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":138,
+     "title":"Error middleware registered before routes; async rejections unhandled",
+     "mechanism":"Express 4 error handler at line 138 can only catch errors from middleware registered before it — route errors registered later skip it (default HTML 500). No process-level unhandledRejection handler; async handlers rely on internal try/catch with escapes possible.",
+     "impact":"API error contract breaks (HTML instead of JSON); an escaped await rejection hangs the request until client timeout and can crash serverless instances.",
+     "fix":"Move the error middleware after all routes (before SPA fallback), wrap async handlers, add process.on('unhandledRejection') logging.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"SALAAR-005","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":357,
+     "title":"Corrupt db.json → empty fallback → next write wipes the vault",
+     "mechanism":"readDb catch returns shared initialDb when JSON.parse fails 3×; routes then mutate that object and writeDb persists it — replacing the real database (and the Supabase mirror on next upload).",
+     "impact":"One torn file (disk full, external edit, partial sync) escalates to total data loss across db.json and vault_data.",
+     "fix":"Fail closed: on unrecoverable parse, quarantine the file to db.json.corrupt-<ts>, throw → 503, and restore from newest backup instead of returning an empty DB.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+    {"id":"VIKRAM-004","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":115,
+     "title":"50MB JSON bodies global + no server-side upload quota",
+     "mechanism":"express.json/urlencoded limit '50mb' for all routes; /api/upload (1346) never checks user.storageLimitGB (enforced only in billing summary display, 3273).",
+     "impact":"Memory/disk exhaustion per request; free tier bypasses paid storage tiers entirely (business logic hole).",
+     "fix":"Per-route body limits (uploads only), and enforce storageLimitGB − current usage before accepting a write.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC4"},
+    {"id":"VIKRAM-005","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":1006,
+     "title":"OTP from Math.random(); auth rate limiter proxy-blind and per-process",
+     "mechanism":"6-digit OTP via Math.floor(Math.random()*900000) (CWE-338, server.ts:1006). authRateLimiter keys on req.ip with no app.set('trust proxy') anywhere → behind Vercel/Netlify every client shares the proxy IP (15/min global lockout) and the Map resets each cold start.",
+     "impact":"Predictable OTP seeds; brute-force window wider than intended; trivial global login DoS with 16 requests/min.",
+     "fix":"crypto.randomInt(0,1e6); set trust proxy per platform (or use platform client-ip header); persist attempt counters (OTP attempts already persist in db) or use an upstream store.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC4"},
+    {"id":"BAHUBALI-001","kind":"finding","sev":"MEDIUM","file":".env.example","fileId":"env-example","line":32,
+     "title":"Docs/env advertise three features with no code",
+     "mechanism":"Line 32 'server proxies auth calls to GoTrue' (no auth/v1 call anywhere in server.ts); line 76 COMPANION_MONTHLY_LIMIT (read by nothing); line 83 RAZORPAY_WEBHOOK_SECRET → /api/subscription/webhook (no 'webhook' string in server.ts; verifyWebhookSignature at server/razorpay.ts:60 is dead).",
+     "impact":"Operators wire up keys and firewall rules that do nothing; onboarding and security posture misjudged.",
+     "fix":"Implement the webhook route (raw-body signature check) and companion limit, or delete the doc lines + dead function.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC2"},
+    {"id":"VIKRAM-011","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":872,
+     "title":"Register leaks account existence via status code (201 vs 402)",
+     "mechanism":"Duplicate email → 402 with identical body shape, new email → 201; the comment claims indistinguishability but status codes differ. Client (src/api.ts register) maps 402 to generic 'Registration failed' with no message.",
+     "impact":"Email enumeration despite the guard; legitimate users hitting the duplicate case see a broken error.",
+     "fix":"Always return the same status/body for register (e.g. 202 neutral) and let email carry the outcome, or accept the UX tradeoff explicitly and drop the false claim.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC4"},
+    {"id":"SALAAR-007","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":1764,
+     "title":"Abuse-prone sinks have no rate limits (email + AI)",
+     "mechanism":"authRateLimiter only wraps the 6 auth routes (852–1242). /api/messages/:id/deliver (1764, outbound SMTP), /api/describe-image (1870), /api/chat (2380), /api/video/generate (2937) are authMiddleware-only; companion monthly limit that would cap chat does not exist.",
+     "impact":"One account can mail-bomb capsule recipients, drain Gemini quota (money), and spam SMTP until the domain is throttled.",
+     "fix":"Per-user rate limits on outbound email (e.g. N/hour) and AI endpoints; implement the companion monthly quota for chat.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC4"},
+    {"id":"KGF-001","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":337,
+     "title":"Full db.json read + JSON.parse on every request",
+     "mechanism":"readDb() does fs.readFileSync + JSON.parse of the entire vault per handler (and again inside authMiddleware). On Vercel the middleware awaits a full vault_data download per request with only a 3s cache (173–207, 242–262); writeDb uploads are fire-and-forget.",
+     "impact":"Latency grows linearly with vault size; ≤3s cross-instance staleness can drop concurrent writes (last-write-wins across serverless instances).",
+     "fix":"In-process cache keyed by file mtime (+ ETag from Supabase), single-writer queue, or push hot collections into per-table Supabase queries.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+    {"id":"KGF-002","kind":"finding","sev":"MEDIUM","file":"server.ts","fileId":"server.ts","line":310,
+     "title":"sleepSync busy-wait can freeze the event loop up to 10s",
+     "mechanism":"Lock contention spins `while (Date.now() < until) {}` (main thread; Atomics.wait unavailable — documented ponytail ceiling) up to DB_LOCK_MAX_WAIT_MS=10_000, then force-breaks the lock.",
+     "impact":"Any contended write stalls ALL in-flight requests for seconds; force-break can hand two writers the same lock.",
+     "fix":"Serialize writes through an in-process promise queue (single writer) and keep the mkdir lock only for cross-process safety.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+    {"id":"DJ-001","kind":"finding","sev":"MEDIUM","file":"src/components/LegacyCompanion.tsx","fileId":"companion","line":53,
+     "title":"Companion quota badge consumed from an endpoint that never returns it",
+     "mechanism":"fetchUsage() reads res.body.usage; GET /api/chat/preferences (server.ts:2628) has no usage field — 'usage' appears nowhere in server.ts. UI guards degrade to null (usage?.limit).",
+     "impact":"Quota UI permanently invisible; combined with missing enforcement users can burn unlimited AI chats.",
+     "fix":"Ship the API field together with enforcement, or delete the usage state/badge code until the backend exists.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC2"},
+    {"id":"DJ-004","kind":"finding","sev":"MEDIUM","file":"tsconfig.json","fileId":"tsconfig","line":2,
+     "title":"Project-wide non-strict TypeScript",
+     "mechanism":"No \"strict\" (noImplicitAny off); server handlers typed (req: any), res: any everywhere.",
+     "impact":"Missing-field regressions like the absent usage key compile clean; null/undefined bugs surface only at runtime.",
+     "fix":"Enable strict incrementally: src/ first (small), then server.ts hot paths; keep per-file assertions only where justified.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-006","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":2813,
+     "title":"Password change does not revoke existing sessions",
+     "mechanism":"HMAC tokens are stateless (payload.timestamp.sig, 7-day TTL) with no per-user version/jti; changing the password touches only the hash.",
+     "impact":"Stolen token stays valid up to 7 days after the victim rotates the password or (partially) after compromise.",
+     "fix":"Add a tokenVersion on the user record, include it in the signed payload, bump it on password change / key regenerate.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-007","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":506,
+     "title":"Plaintext-password fallback compare is timing-unsafe",
+     "mechanism":"verifyPassword: if stored hash has no ':', returns password === storedHash (plain ===, not safeEqual) for legacy accounts.",
+     "impact":"Timing oracle against legacy plaintext passwords (and they exist until first login migration).",
+     "fix":"Migration sweep on login is already there — drop the plaintext branch after converting remaining rows; use safeEqual meanwhile.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-008","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":60,
+     "title":"CORS wildcard + CSP unsafe-inline/unsafe-eval",
+     "mechanism":"app.use(cors()) with no origin list; CSP script-src includes 'unsafe-inline' 'unsafe-eval'. Both carry ponytail comments admitting the tradeoff.",
+     "impact":"Any origin may call the API (Bearer auth limits impact); weakened XSS containment.",
+     "fix":"Allow-list production origin + localhost; move inline scripts to nonces/hashes once Vite build is stable.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-009","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":448,
+     "title":"Session secret can fall back to FIREBASE_PRIVATE_KEY",
+     "mechanism":"JWT_SECRET = SESSION_SECRET || FIREBASE_PRIVATE_KEY || randomBytes(32) — deriving session HMAC from a cert private key is a category error (local .env sets SESSION_SECRET, so latent).",
+     "impact":"If SESSION_SECRET is dropped in a new environment with Firebase creds present, sessions ride on a signing key meant for TLS-ish identity.",
+     "fix":"Require SESSION_SECRET explicitly (warn→fail in production) and drop the private-key fallback.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"VIKRAM-010","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":1426,
+     "title":"50-year signed URLs and public uploads bucket",
+     "mechanism":"Firebase signed URL expires '03-09-2076'; Supabase uploads bucket is public by design ('same convention as Java backend').",
+     "impact":"Any leaked URL grants permanent read; unauthenticated enumeration risk on predictable-ish names (Date.now + 5 chars).",
+     "fix":"Short-lived URLs (minutes) minted on read through an auth-checked route; private bucket + proxy.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"DJ-002","kind":"finding","sev":"LOW","file":"package.json","fileId":"pkg","line":37,
+     "title":"Unused dependency: serverless-http",
+     "mechanism":"Listed in dependencies; no import in server.ts, api/index.ts, or netlify functions (Vercel exports the Express app directly).",
+     "impact":"Dead weight + false signal that serverless wrapping is in play.",
+     "fix":"Remove the dependency (or actually use it for the Netlify adapter instead of the stale server.js copy).",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":null},
+    {"id":"KGF-003","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":88,
+     "title":"loginAttempts / autoGenAttempts maps never pruned",
+     "mechanism":"Maps only reset an entry when that same key is touched after its window; keys for departed IPs/users persist for process lifetime.",
+     "impact":"Slow memory growth on long-lived processes (fine per serverless cold start).",
+     "fix":"Periodic sweep (setInterval or on-write prune of expired entries).",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+    {"id":"KGF-004","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":2427,
+     "title":"chatHistory grows unbounded per user",
+     "mechanism":"Every user+model message appended (2427, 2586, 2604) with no cap; the whole history rides into db.json and into prompt assembly.",
+     "impact":"db.json (and per-request parse cost) grows forever; Gemini token cost climbs with tenure; account delete is the only trim.",
+     "fix":"Cap stored history (e.g. last 200 msgs) and window the prompt to the last N turns.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+    {"id":"DJ-003","kind":"finding","sev":"LOW","file":"server/razorpay.ts","fileId":"razorpay","line":60,
+     "title":"Dead code: verifyWebhookSignature (no webhook route)",
+     "mechanism":"Exported and referenced by nobody; .env.example documents /api/subscription/webhook which does not exist.",
+     "impact":"Payments that never return to the browser (closed tab / UPI intent) never upgrade — the exact gap the ponytail comment says the webhook should cover.",
+     "fix":"Add POST /api/subscription/webhook with raw-body signature verification (express.raw), or delete the function + doc line.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC2"},
+    {"id":"SALAAR-006","kind":"finding","sev":"LOW","file":"server.ts","fileId":"server.ts","line":264,
+     "title":"initialDb returned by reference (shared mutable state)",
+     "mechanism":"readDb returns the module-level initialDb object itself when the file is missing or unparsable; handlers mutate it directly.",
+     "impact":"One failed read contaminates later reads with half-mutated state (contributing to the wipe path).",
+     "fix":"Return a fresh literal / structuredClone on the fallback path.",
+     "confidence":"CONFIRMED","disposition":"CONFIRMED","rc":"RC3"},
+
+    {"id":"RC1","kind":"rc","label":"RC1 · Dual-source backend","confidence":"HIGH",
+     "agents":["PUSHPA","VIKRAM","SALAAR","DJ TILLU"],
+     "symptoms":["Netlify missing both payment routes","guest/role/emailConfig behavior differs per platform","every fix must be written twice — one file silently skips it"]},
+    {"id":"RC2","kind":"rc","label":"RC2 · Spec ahead of implementation","confidence":"HIGH",
+     "agents":["SALAAR","DJ TILLU","BAHUBALI"],
+     "symptoms":["npm test exit 1 (2 of 14 steps)","COMPANION_MONTHLY_LIMIT read by nothing","quota badge never renders","webhook + GoTrue docs describe absent code"]},
+    {"id":"RC3","kind":"rc","label":"RC3 · Whole-DB-as-state on request path","confidence":"MEDIUM",
+     "agents":["KGF","SALAAR"],
+     "symptoms":["JSON.parse of full vault per request","≤3s cross-instance lost-update window","corrupt file escalates to full wipe","busy-wait lock can freeze event loop 10s"]},
+    {"id":"RC4","kind":"rc","label":"RC4 · Trust-boundary abuse controls incomplete","confidence":"MEDIUM",
+     "agents":["VIKRAM","SALAAR"],
+     "symptoms":["email enumeration via 201 vs 402","no rate limits on email/AI sinks","guest reads wider than intent","OTP PRNG + proxy-blind limiter"]}
+  ],
+  "links": [
+    {"source":"main-tsx","target":"app-tsx","kind":"import"},
+    {"source":"app-tsx","target":"api-ts","kind":"import"},
+    {"source":"app-tsx","target":"companion","kind":"import"},
+    {"source":"api-ts","target":"server.ts","kind":"route"},
+    {"source":"api-index","target":"server.ts","kind":"route"},
+    {"source":"netlify-fn","target":"server.js","kind":"route"},
+    {"source":"netlify-toml","target":"netlify-fn","kind":"route"},
+    {"source":"vercel-json","target":"api-index","kind":"route"},
+    {"source":"ci","target":"scan","kind":"test"},
+    {"source":"ci","target":"test-ts","kind":"test"},
+    {"source":"test-ts","target":"t-limit","kind":"test"},
+    {"source":"test-ts","target":"t-supauth","kind":"test"},
+    {"source":"test-ts","target":"t-capsule","kind":"test"},
+    {"source":"server.ts","target":"razorpay","kind":"import"},
+    {"source":"server.ts","target":"auto-pipe","kind":"import"},
+    {"source":"server.ts","target":"gemini-adapter","kind":"import"},
+    {"source":"server.ts","target":"db-backup","kind":"import"},
+    {"source":"server.ts","target":"dbjson","kind":"import"},
+    {"source":"server.js","target":"dbjson","kind":"import"},
+    {"source":"pkg","target":"server.ts","kind":"route"},
+    {"source":"readme","target":"env-example","kind":"route"},
+
+    {"source":"VIKRAM-001","target":"netlify-fn","kind":"finding"},
+    {"source":"VIKRAM-001","target":"server.js","kind":"finding"},
+    {"source":"SALAAR-001","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-001","target":"razorpay","kind":"finding"},
+    {"source":"SALAAR-002","target":"t-limit","kind":"finding"},
+    {"source":"SALAAR-002","target":"t-supauth","kind":"finding"},
+    {"source":"VIKRAM-002","target":"t-capsule","kind":"finding"},
+    {"source":"VIKRAM-003","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-003","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-004","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-005","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-005","target":"dbjson","kind":"finding"},
+    {"source":"VIKRAM-004","target":"server.ts","kind":"finding"},
+    {"source":"VIKRAM-005","target":"server.ts","kind":"finding"},
+    {"source":"BAHUBALI-001","target":"env-example","kind":"finding"},
+    {"source":"VIKRAM-011","target":"server.ts","kind":"finding"},
+    {"source":"SALAAR-007","target":"server.ts","kind":"finding"},
+    {"source":"KGF-001","target":"server.ts","kind":"finding"},
+    {"source":"KGF-001","target":"dbjson","kind":"finding"},
+    {"source":"KGF-002","target":"server.ts","kind":"finding"},
+    {"source":"DJ-001","target":"companion","kind":"finding"},
+    {"source":"DJ-004","target":"tsconfig","kind":"finding"},
+    {"source":"VIKRAM-006","target":"server.ts","kind":"finding"},
+    {"source":"VIKRAM-007","target":"server.ts","kind":"finding"},
+    {"source":"VIKRAM-008","target":"server.ts","kind":"finding"},
+    {"source":"VIKRAM-009","target":"server.ts","kind":"finding"},
+    {"source":"VIKRAM-010","target":"server.ts","kind":"finding"},
+    {"source":"DJ-002","target":"pkg","kind":"finding"},
+    {"source":"KGF-003","target":"server.ts","kind":"finding"},
+    {"source":"KGF-004","target":"server.ts","kind":"finding"},
+    {"source":"DJ-003","target":"razorpay","kind":"finding"},
+    {"source":"SALAAR-006","target":"server.ts","kind":"finding"},
+
+    {"source":"RC1","target":"VIKRAM-001","kind":"rc"},
+    {"source":"RC1","target":"SALAAR-001","kind":"rc"},
+    {"source":"RC2","target":"SALAAR-002","kind":"rc"},
+    {"source":"RC2","target":"DJ-001","kind":"rc"},
+    {"source":"RC2","target":"BAHUBALI-001","kind":"rc"},
+    {"source":"RC2","target":"DJ-003","kind":"rc"},
+    {"source":"RC2","target":"SALAAR-003","kind":"rc"},
+    {"source":"RC3","target":"KGF-001","kind":"rc"},
+    {"source":"RC3","target":"KGF-002","kind":"rc"},
+    {"source":"RC3","target":"SALAAR-005","kind":"rc"},
+    {"source":"RC3","target":"SALAAR-006","kind":"rc"},
+    {"source":"RC3","target":"KGF-003","kind":"rc"},
+    {"source":"RC3","target":"KGF-004","kind":"rc"},
+    {"source":"RC4","target":"VIKRAM-003","kind":"rc"},
+    {"source":"RC4","target":"VIKRAM-004","kind":"rc"},
+    {"source":"RC4","target":"VIKRAM-005","kind":"rc"},
+    {"source":"RC4","target":"VIKRAM-011","kind":"rc"},
+    {"source":"RC4","target":"SALAAR-007","kind":"rc"}
+  ]
+}
+</script>
+
+<script>
+(function () {
+  const DATA = JSON.parse(document.getElementById("graph-data").textContent);
+  const SEV_COLOR = { HIGH: "#ff5252", MEDIUM: "#ffb300", LOW: "#64b5f6" };
+  const LAYER_COLOR = { server: "#4dd0e1", ui: "#81c784", test: "#ba68c8", config: "#90a4ae", deploy: "#ff8a65", storage: "#f06292" };
+  const RC_COLOR = "#ffd740";
+
+  const nodeById = {};
+  DATA.nodes.forEach(n => {
+    nodeById[n.id] = n;
+    if (n.kind === "finding") { n.color = SEV_COLOR[n.sev]; n.val = n.sev === "HIGH" ? 11 : n.sev === "MEDIUM" ? 8 : 6; }
+    else if (n.kind === "rc") { n.color = RC_COLOR; n.val = 15; }
+    else { n.color = LAYER_COLOR[n.layer] || "#90a4ae"; n.val = 12; }
+  });
+  // map findings to their host file node (name resolution for stats + clicks)
+  DATA.nodes.filter(n => n.kind === "finding").forEach(f => { f.hostNode = nodeById[f.fileId] || null; });
+
+  const links = DATA.links.map(l => ({
+    source: nodeById[l.source], target: nodeById[l.target], kind: l.kind,
+    color: l.kind === "rc" ? "#ffd74088" : l.kind === "finding"
+      ? (SEV_COLOR[nodeById[l.source].sev] + "66") : "#3d4a75aa"
+  }));
+
+  const findings = DATA.nodes.filter(n => n.kind === "finding");
+  const rcs = DATA.nodes.filter(n => n.kind === "rc");
+  const files = DATA.nodes.filter(n => n.kind === "file");
+
+  /* ---------- stats + filter chips ---------- */
+  const counts = { HIGH: 0, MEDIUM: 0, LOW: 0 };
+  findings.forEach(f => counts[f.sev]++);
+  const statsEl = document.getElementById("stats");
+  const chips = [
+    { id: "all", html: `All (${findings.length + rcs.length + files.length})`, color: null },
+    { id: "HIGH", html: `<span class="dot" style="background:#ff5252"></span>High (${counts.HIGH})` },
+    { id: "MEDIUM", html: `<span class="dot" style="background:#ffb300"></span>Medium (${counts.MEDIUM})` },
+    { id: "LOW", html: `<span class="dot" style="background:#64b5f6"></span>Low (${counts.LOW})` },
+    { id: "rc", html: `<span class="dot" style="background:#ffd740"></span>Root causes (${rcs.length})` }
+  ];
+  chips.forEach(c => {
+    const el = document.createElement("div");
+    el.className = "chip" + (c.id === "all" ? " on" : "");
+    el.innerHTML = c.html; el.dataset.f = c.id;
+    el.onclick = () => { setFilter(c.id); };
+    statsEl.appendChild(el);
+  });
+
+  let activeFilter = "all", query = "", focusRC = null;
+
+  function matchesQuery(n) {
+    if (!query) return true;
+    const hay = [n.id, n.title, n.file, n.label, n.sev, n.kind, n.note].filter(Boolean).join(" ").toLowerCase();
+    return hay.includes(query);
+  }
+  function nodeVisible(n) {
+    if (focusRC) {
+      if (n.kind === "rc") return n.id === focusRC;
+      if (n.kind === "finding") { if (n.rc !== focusRC) return false; }
+      else { // file visible only if a focused finding touches it
+        const touched = links.some(l => l.kind === "finding" &&
+          ((l.source.kind === "finding" && l.target === n && l.source.rc === focusRC)));
+        if (!touched) return false;
+      }
+    } else {
+      if (activeFilter !== "all" && activeFilter !== "rc") {
+        if (n.kind === "finding" && n.sev !== activeFilter) return false;
+        if (n.kind === "rc") return false;
+      } else if (activeFilter === "rc") {
+        if (n.kind === "finding") return false;
+      }
+    }
+    return matchesQuery(n);
+  }
+  function linkVisible(l) {
+    const s = typeof l.source === "object" ? l.source : nodeById[l.source];
+    const t = typeof l.target === "object" ? l.target : nodeById[l.target];
+    return s && t && nodeVisible(s) && nodeVisible(t);
+  }
+
+  function setFilter(id) {
+    activeFilter = id; focusRC = null;
+    document.querySelectorAll("#stats .chip").forEach(c => c.classList.toggle("on", c.dataset.f === id));
+    applyVisibility();
+  }
+  function applyVisibility() {
+    if (!graph) return;
+    graph.nodeVisibility(nodeVisible).linkVisibility(linkVisible);
+    graph.nodeColor(n => nodeVisible(n) ? n.color : "rgba(80,90,120,0.12)");
+  }
+
+  /* ---------- detail panel ---------- */
+  const panel = document.getElementById("panel"), body = document.getElementById("panel-body");
+  function closePanel() { panel.classList.remove("open"); }
+  window.closePanel = closePanel;
+
+  function sevBadge(sev) {
+    return `<span class="sev" style="background:${SEV_COLOR[sev]}">${sev}</span>`;
+  }
+  function showFinding(f) {
+    body.innerHTML = `
+      <h2>${f.id}</h2>${sevBadge(f.sev)}
+      <div class="meta"><b>${f.file}:${f.line}</b> · ${f.confidence} · ZERO: ${f.disposition}${f.rc ? " · " + f.rc : ""}</div>
+      <div class="sec"><b>Issue</b><div>${f.title}</div></div>
+      <div class="sec"><b>Mechanism</b><div>${f.mechanism}</div></div>
+      <div class="sec"><b>Impact</b><div>${f.impact}</div></div>
+      <div class="sec"><b>Fix</b><div>${f.fix}</div></div>
+      ${f.hostNode ? `<span class="jump" onclick="jumpTo('${f.hostNode.id}')">→ open ${f.hostNode.label}</span>` : ""}`;
+    panel.classList.add("open");
+  }
+  function showFile(n) {
+    const mine = findings.filter(f => f.fileId === n.id)
+      .sort((a, b) => ({ HIGH: 0, MEDIUM: 1, LOW: 2 }[a.sev] - { HIGH: 0, MEDIUM: 1, LOW: 2 }[b.sev]));
+    body.innerHTML = `
+      <h2>${n.label}</h2>
+      <div class="meta">${n.layer} · ${mine.length} finding${mine.length === 1 ? "" : "s"}</div>
+      <div class="sec"><b>Role</b><div>${n.note || ""}</div></div>
+      <div class="sec"><b>Findings here</b><div>${
+        mine.map(f => `<span class="jump" style="border-color:${SEV_COLOR[f.sev]}" onclick="jumpTo('${f.id}')">${f.id} · ${f.sev}</span>`).join("") || "<i>none</i>"
+      }</div></div>`;
+    panel.classList.add("open");
+  }
+  function showRC(rc) {
+    focusRC = rc.id; applyVisibility(); closePanel();
+    const el = document.querySelector('#stats .chip[data-f="rc"]');
+    document.querySelectorAll("#stats .chip").forEach(c => c.classList.remove("on"));
+    if (el) el.classList.add("on");
+    document.getElementById("q").placeholder = "focused: " + rc.id + " — Reset to exit";
+  }
+  function jumpTo(id) {
+    const n = nodeById[id];
+    if (!n) return;
+    if (n.kind === "finding") showFinding(n); else if (n.kind === "file") showFile(n); else showRC(n);
+    graph.centerAt(n.x, n.y, 900); graph.zoom(3.2, 900);
+  }
+  window.jumpTo = jumpTo;
+
+  /* ---------- load 3D lib (unpkg, jsdelivr fallback) ---------- */
+  const CDNS = [
+    "https://unpkg.com/3d-force-graph/dist/3d-force-graph.min.js",
+    "https://cdn.jsdelivr.net/npm/3d-force-graph/dist/3d-force-graph.min.js"
+  ];
+  let graph = null;
+  function showFallback(msg) {
+    const e = document.getElementById("cdn-error");
+    if (msg) e.querySelector("p").textContent = msg;
+    e.classList.add("show");
+  }
+  function initGraph() {
+    const Factory = window.ForceGraph3D || window.ThreeForceGraph;
+    if (!Factory) { showFallback("3D library loaded but no factory exposed."); return; }
+    try {
+      graph = Factory()(document.getElementById("g"));
+    } catch (err) { showFallback("WebGL/init error: " + err.message); return; }
+
+    graph
+      .graphData({ nodes: DATA.nodes, links })
+      .backgroundColor("#0b1020")
+      .showNavInfo(false)
+      .nodeLabel(n => n.kind === "finding" ? `<b style="color:${n.color}">${n.id}</b><br>${n.title}<br><i>${n.file}:${n.line}</i>`
+        : n.kind === "rc" ? `<b style="color:${RC_COLOR}">${n.label}</b><br>${n.symptoms[0]}`
+        : `<b>${n.label}</b><br>${n.note || ""}`)
+      .nodeVal(n => n.val)
+      .nodeColor(n => n.color)
+      .nodeOpacity(0.92)
+      .linkColor(l => l.color)
+      .linkOpacity(0.55)
+      .linkDirectionalParticles(l => l.kind === "finding" || l.kind === "rc" ? 2 : 0)
+      .linkDirectionalParticleWidth(l => l.kind === "rc" ? 2.4 : 1.6)
+      .linkDirectionalParticleColor(l => l.kind === "rc" ? RC_COLOR : (l.kind === "finding" ? l.source.color : "#7f9cff"))
+      .onNodeClick(n => {
+        if (n.kind === "finding") showFinding(n);
+        else if (n.kind === "file") showFile(n);
+        else showRC(n);
+        graph.centerAt(n.x, n.y, 800); graph.zoom(2.6, 800);
+      })
+      .onBackgroundClick(() => { closePanel(); if (focusRC) { focusRC = null; setFilter("all"); } })
+      .onEngineStop(() => graph.zoomToFit(700, 90));
+
+    applyVisibility();
+  }
+  function loadScript(i) {
+    if (i >= CDNS.length) { showFallback("Both CDNs unreachable — 3D map unavailable (data still in page source)."); return; }
+    const s = document.createElement("script");
+    s.src = CDNS[i];
+    s.onload = initGraph;
+    s.onerror = () => loadScript(i + 1);
+    document.body.appendChild(s);
+  }
+
+  document.getElementById("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); applyVisibility(); });
+  document.getElementById("reset").addEventListener("click", () => {
+    focusRC = null; query = ""; document.getElementById("q").value = "";
+    document.getElementById("q").placeholder = "filter: id, file, severity…";
+    closePanel(); setFilter("all");
+    if (graph) { graph.zoomToFit(700, 90); }
+  });
+
+  loadScript(0);
+})();
+</script>
+</body>
+</html>

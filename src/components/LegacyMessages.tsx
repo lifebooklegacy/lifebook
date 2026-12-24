@@ -3,7 +3,7 @@ import { LegacyMessage } from "../types";
 import { api } from "../api";
 import { 
   Lock, Unlock, Plus, Mail, Clock, Calendar, MessageSquare, Mic, Video, 
-  Trash2, Edit, X, Loader, AlertCircle, Play, Sparkles, Upload, RefreshCw
+  Trash2, Edit, X, Loader, AlertCircle, Play, Sparkles, Upload
 } from "lucide-react";
 
 interface LegacyMessagesProps {
@@ -33,24 +33,10 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
   const [mediaName, setMediaName] = useState("");
   const [uploading, setUploading] = useState(false);
   const [deliveryTime, setDeliveryTime] = useState("");
-  const [deliveringId, setDeliveringId] = useState<string | null>(null);
 
   useEffect(() => {
     fetchMessages();
   }, []);
-
-  const handleForceDeliver = async (id: string) => {
-    setDeliveringId(id);
-    try {
-      await api.deliverMessageInstantly(id);
-      fetchMessages();
-      onMessagesChanged();
-    } catch (err: any) {
-      setError(err.message || "We couldn't deliver that message. Please try again.");
-    } finally {
-      setDeliveringId(null);
-    }
-  };
 
   const fetchMessages = async () => {
     setLoading(true);
@@ -341,35 +327,6 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                     </div>
                   )}
 
-                  {/* Instant Delivery trigger button for active testing */}
-                  {!isDelivered && !guestMode && (
-                    <button
-                      onClick={() => handleForceDeliver(msg.id)}
-                      disabled={deliveringId === msg.id}
-                      className={`mt-3 w-full py-1.5 border text-[9px] font-medium uppercase tracking-[0.12em] transition-all rounded-[16px] cursor-pointer flex items-center justify-center gap-1.5 ${
-                        msg.status === "failed"
-                          ? "border-[#9E4132] text-[#B4543E] bg-[#F9EFEB] hover:bg-[#9E4132] hover:text-white"
-                          : "border-[#315C4A] text-[#1A1A1A] hover:bg-[#315C4A] hover:text-white"
-                      }`}
-                    >
-                      {deliveringId === msg.id ? (
-                        <>
-                          <Loader className="w-3.5 h-3.5 animate-spin" />
-                          <span>Routing SMTP Transmission...</span>
-                        </>
-                      ) : msg.status === "failed" ? (
-                        <>
-                          <RefreshCw className="w-3.5 h-3.5 text-[#B4543E] animate-spin-slow" />
-                          <span>Retry Delivery Now</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="w-3.5 h-3.5 text-[#C9A66B] animate-pulse" />
-                          <span>Deliver Instantly (Test Run)</span>
-                        </>
-                      )}
-                    </button>
-                  )}
                 </div>
 
                 {/* Footer Controls */}
@@ -436,7 +393,7 @@ export default function LegacyMessages({ onMessagesChanged, guestMode }: LegacyM
                 No delivered capsule messages have reached recipient mailboxes yet.
               </p>
               <p className="text-xs text-[#8A8F8B] mt-1">
-                Set a trigger event to a specific date and time or run a test delivery to preview one here.
+                Set a trigger event to a specific date and time, and the capsule will arrive here once delivered.
               </p>
             </div>
           ) : (

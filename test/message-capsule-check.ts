@@ -66,7 +66,12 @@ const reg = await call("POST", "/api/auth/register", {
   password: "Sup3rSecret!",
   dob: "1990-01-01",
 });
-assert.strictEqual(reg.status, 201, `register failed: ${JSON.stringify(reg.body)}`);
+assert.strictEqual(reg.status, 202, `register failed: ${JSON.stringify(reg.body)}`);
+const pendingDb = JSON.parse(fs.readFileSync(process.env.LIFEBOOK_DB_PATH as string, "utf-8"));
+const pendingOtp = (pendingDb.pendingRegistrations || []).find((p: any) => p.email === "capsule@example.com")?.otp;
+assert.ok(pendingOtp, "registration OTP should be persisted");
+const confirm = await call("POST", "/api/auth/register/confirm", { email: "capsule@example.com", otp: pendingOtp });
+assert.strictEqual(confirm.status, 201, `confirm failed: ${JSON.stringify(confirm.body)}`);
 const login = await call("POST", "/api/auth/login", {
   email: "capsule@example.com",
   password: "Sup3rSecret!",
@@ -172,7 +177,7 @@ await check("capsule sends with author's name as From and Reply-To to their logi
   assert.strictEqual(captured.to, "granddaughter@gmail.com");
   assert.strictEqual(
     captured.from,
-    "Capsule Tester <platform.sender@gmail.com>",
+    "Capsule Tester <lifebooklegacy@gmail.com>",
     `From must show the author's name over the transport address, got: ${captured.from}`
   );
   assert.strictEqual(
@@ -183,6 +188,60 @@ await check("capsule sends with author's name as From and Reply-To to their logi
   const list = await call("GET", "/api/messages", undefined, token);
   const msg = (list.body as any[]).find((m: any) => m.id === msgId);
   assert.strictEqual(msg.status, "delivered", `expected delivered, got ${msg.status}`);
+});
+
+// ---- Scheduler: due messages deliver, and a failed send retries later ----
+await check("scheduler delivers due messages and retries a failed send", async () => {
+  const { checkAndDeliverScheduledMessages, readDb, writeDb } = serverModule as any;
+  process.env.SMTP_HOST = "smtp.example.test";
+  process.env.SMTP_PORT = "587";
+  process.env.SMTP_USER = "platform.sender@gmail.com";
+  process.env.SMTP_PASS = "example-app-password";
+
+  const due = await call("POST", "/api/messages", {
+    ...validMsg,
+    title: "Past-due capsule",
+    deliveryDate: "2020-01-01",
+    deliveryTime: "00:00",
+    deliveryDateUtc: "2020-01-01T00:00:00.000Z",
+  }, token);
+  assert.strictEqual(due.status, 201, `expected 201, got ${due.status}: ${JSON.stringify(due.body)}`);
+  const dueId = due.body.id;
+
+  const nodemailerMod: any = await import("nodemailer");
+  const nm = nodemailerMod.default ?? nodemailerMod;
+  const origCreateTransport = nm.createTransport;
+  try {
+    // First run: SMTP rejects the login (535). Must park as failed WITH a retry time.
+    nm.createTransport = () => ({
+      sendMail: async () => {
+        const e: any = new Error("Invalid login: 535 Username and Password not accepted");
+        e.code = "EAUTH";
+        e.responseCode = 535;
+        throw e;
+      },
+    });
+    await checkAndDeliverScheduledMessages();
+    let m = readDb().messages.find((x: any) => x.id === dueId);
+    assert.strictEqual(m.status, "failed", `expected failed, got ${m.status}`);
+    assert.ok(m.nextRetryAt, "failed send must schedule a retry (never give up permanently)");
+
+    // Pretend the backoff elapsed and the credential is now valid.
+    m.nextRetryAt = new Date(Date.now() - 1000).toISOString();
+    await writeDb(readDb());
+    nm.createTransport = () => ({
+      sendMail: async () => ({ messageId: "qa-scheduler-ok" }),
+    });
+    await checkAndDeliverScheduledMessages();
+    m = readDb().messages.find((x: any) => x.id === dueId);
+    assert.strictEqual(m.status, "delivered", `expected delivered after retry, got ${m.status}`);
+  } finally {
+    nm.createTransport = origCreateTransport;
+    delete process.env.SMTP_HOST;
+    delete process.env.SMTP_PORT;
+    delete process.env.SMTP_USER;
+    delete process.env.SMTP_PASS;
+  }
 });
 
 server.close();

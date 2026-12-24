@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { api } from "../api";
 import { User } from "../types";
 import { staggerChildren } from "../lib/motion";
+import AboutFounder from "./AboutFounder";
 import { BookOpen, Shield, Heart, Lock, User as UserIcon, Mail, Phone, Calendar, ArrowRight, Loader } from "lucide-react";
 
 interface LandingPageProps {
@@ -173,7 +174,34 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
   };
 
   return (
-    <div id="landing-container" className="min-h-screen bg-[#F7F4ED] text-[#1E2521] flex flex-col md:flex-row font-sans">
+    <div id="landing-container" className="min-h-screen bg-[#F7F4ED] text-[#1E2521] font-sans">
+      {/* Landing Navigation */}
+      <header id="landing-nav" className="sticky top-0 z-50 border-b border-[#E5E5E1] bg-[#F7F4ED]/90 backdrop-blur-md">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-6 md:px-10">
+          <a href="#landing-container" className="flex items-center gap-2.5" aria-label="LifeBook home">
+            <span className="flex h-9 w-9 flex-shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-0.5 shadow-sm">
+              <img src="/logo.png" alt="" className="h-full w-full rounded-full object-cover" />
+            </span>
+            <span className="font-serif text-lg font-semibold tracking-tight text-[#1E2521]">LifeBook</span>
+          </a>
+          <nav aria-label="Landing navigation" className="flex items-center gap-6">
+            <a
+              href="#about"
+              className="text-sm font-medium text-[#454A46] transition-colors duration-200 hover:text-[#315C4A] motion-reduce:transition-none"
+            >
+              About
+            </a>
+            <a
+              href="#landing-auth"
+              className="rounded-[10px] bg-[#315C4A] px-4 py-2 text-sm font-medium text-[#FCFBF7] transition-colors duration-200 hover:bg-[#27493A] motion-reduce:transition-none"
+            >
+              Sign in
+            </a>
+          </nav>
+        </div>
+      </header>
+
+      <div id="landing-hero" className="flex min-h-[calc(100vh-4rem)] flex-col md:flex-row">
       {/* Visual / Introduction Side */}
       <div id="landing-intro" className="flex-1 min-w-0 p-8 md:p-14 lg:p-16 flex flex-col justify-between bg-gradient-to-br from-[#1C3326] via-[#172B20] to-[#112018] text-white">
         <div id="landing-brand-logo" className="flex items-center gap-3 animate-fade-in">
@@ -233,7 +261,7 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
       </div>
 
       {/* Auth Form Side */}
-      <div id="landing-auth" className="flex-1 min-w-0 p-8 md:p-14 lg:p-16 flex flex-col justify-center bg-[#F7F4ED]">
+      <div id="landing-auth" className="flex-1 min-w-0 scroll-mt-16 p-8 md:p-14 lg:p-16 flex flex-col justify-center bg-[#F7F4ED]">
         <div ref={authCardRef} className="max-w-[380px] w-full mx-auto space-y-5">
           <div id="auth-header" className="text-left">
             <h2 className="text-3xl font-serif font-medium text-[#1E2521] tracking-tight">
@@ -701,6 +729,9 @@ export default function LandingPage({ onLoginSuccess, onEnterGuestMode }: Landin
           )}
         </div>
       </div>
+      </div>
+
+      <AboutFounder />
     </div>
   );
 }

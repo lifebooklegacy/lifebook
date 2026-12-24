@@ -707,6 +707,13 @@ async function supabaseAdminCreateUser(email, password, userMetadata, emailConfi
   }
   return res.json();
 }
+async function supabaseAdminDeleteUser(uid) {
+  const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
+    method: "DELETE",
+    headers: supabaseHeaders()
+  });
+  if (!res.ok && res.status !== 404) throw new Error(`Supabase admin delete failed (${res.status})`);
+}
 async function supabaseAdminConfirmEmail(uid) {
   const res = await supabaseFetch(`${SUPABASE_URL_ENV}/auth/v1/admin/users/${encodeURIComponent(uid)}`, {
     method: "PUT",
@@ -830,18 +837,20 @@ var lastSchedulerCheckTime = 0;
 var SCHEDULER_CHECK_INTERVAL_MS = 1e4;
 var schedulerRunning = false;
 app.use(async (req, res, next) => {
-  if (isVercel && req.path.startsWith("/api/")) {
-    try {
-      await downloadDbFromSupabase();
-    } catch (err) {
-      console.error("[Supabase DB] Middleware download error:", err);
+  if (req.path.startsWith("/api/")) {
+    if (isVercel) {
+      try {
+        await downloadDbFromSupabase();
+      } catch (err) {
+        console.error("[Supabase DB] Middleware download error:", err);
+      }
     }
     const now = Date.now();
     if (!schedulerRunning && now - lastSchedulerCheckTime > SCHEDULER_CHECK_INTERVAL_MS) {
       lastSchedulerCheckTime = now;
       schedulerRunning = true;
       checkAndDeliverScheduledMessages().catch((err) => {
-        console.error("[Firestore DB] Background scheduler error:", err);
+        console.error("[Scheduler] Background scheduler error:", err);
       }).finally(() => {
         schedulerRunning = false;
       });
@@ -1446,6 +1455,13 @@ app.post("/api/auth/register", authRateLimiter, async (req, res) => {
       });
     } catch (emailErr) {
       console.error("[Auth] Failed to send registration OTP:", emailErr);
+      if (pendingSupabaseUid) {
+        try {
+          await supabaseAdminDeleteUser(pendingSupabaseUid);
+        } catch (cleanupErr) {
+          console.warn("[Auth] Supabase pending user cleanup failed:", cleanupErr?.message);
+        }
+      }
       db.pendingRegistrations = (db.pendingRegistrations || []).filter((p) => p.email !== normalizedEmail);
       await writeDb(db);
       return res.status(503).json({ error: "Could not send verification email. Please try again." });
@@ -1555,6 +1571,7 @@ app.post("/api/auth/register/resend", authRateLimiter, async (req, res) => {
     });
   } catch (err) {
     console.error("[Auth] Failed to resend registration OTP:", err);
+    return res.status(503).json({ error: "Could not send verification email. Please try again." });
   }
   res.status(200).json({ success: true, message: "If a pending registration exists, a new code was sent." });
 });
@@ -3299,11 +3316,7 @@ async function checkAndDeliverScheduledMessages() {
     let updated = false;
     for (const msg of db.messages) {
       if (msg.status === "scheduled" || msg.status === "failed") {
-        if (msg.status === "failed") {
-          const retries = msg.retryCount ?? 0;
-          if (retries >= 3) continue;
-          if (msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
-        }
+        if (msg.status === "failed" && msg.nextRetryAt && now.getTime() < new Date(msg.nextRetryAt).getTime()) continue;
         let shouldDeliver = false;
         let targetDateTime = null;
         if (msg.deliveryDateUtc) {
@@ -3410,10 +3423,9 @@ async function checkAndDeliverScheduledMessages() {
             updated = true;
             console.log(`[Scheduler] Automatically delivered scheduled message ID: ${msg.id} successfully!`);
           } catch (sendErr) {
-            const isAuthError = sendErr?.code === "EAUTH" || sendErr?.responseCode === 535;
-            const nextRetries = isAuthError ? 3 : (msg.retryCount ?? 0) + 1;
+            const nextRetries = (msg.retryCount ?? 0) + 1;
             msg.retryCount = nextRetries;
-            msg.nextRetryAt = nextRetries < 3 ? new Date(Date.now() + 6e4 * Math.pow(2, nextRetries - 1)).toISOString() : void 0;
+            msg.nextRetryAt = new Date(Date.now() + Math.min(6e4 * Math.pow(2, nextRetries - 1), 36e5)).toISOString();
             console.error(`[Scheduler] Failed to send scheduled email for message ID: ${msg.id}: ${sendErr?.message || sendErr}`);
             const failureMessage = sendErr.message || "Unknown SMTP/Resend delivery error";
             const isNewFailure = msg.error !== failureMessage;
@@ -3433,7 +3445,7 @@ async function checkAndDeliverScheduledMessages() {
       }
     }
     if (updated) {
-      writeDb(db);
+      await writeDb(db);
     }
   } catch (err) {
     console.error("[Scheduler] Error in checkAndDeliverScheduledMessages background loop:", err);
@@ -4468,6 +4480,7 @@ if (!isVercel && process.env.LIFEBOOK_SKIP_AUTOSTART !== "1") {
 }
 var server_default = app;
 export {
+  checkAndDeliverScheduledMessages,
   server_default as default,
   downloadDbFromSupabase,
   openVaultValue,
